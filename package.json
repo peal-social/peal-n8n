@@ -1,15 +1,17 @@
 {
   "name": "@peal-social/n8n-nodes-peal",
   "version": "1.0.0",
-  "description": "Schedule and publish social media posts, upload media, manage profiles and ads Change Sheets, and trigger workflows from Peal webhooks",
+  "description": "Official Peal node for n8n. Schedule posts across 8 networks, upload media, track analytics, propose ad changes, and trigger workflows from webhooks.",
   "keywords": [
     "ai-agent-tool",
+    "automation",
     "n8n",
     "n8n-community-node-package",
     "paid-ads",
     "peal",
     "scheduling",
     "social-media",
+    "social-media-api",
     "webhooks"
   ],
   "homepage": "https://peal.social/docs/developers/n8n",
