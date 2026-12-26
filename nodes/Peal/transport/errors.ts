@@ -1,4 +1,4 @@
-import type { INode } from "n8n-workflow";
+import type { INode, JsonObject } from "n8n-workflow";
 import { NodeApiError, NodeOperationError } from "n8n-workflow";
 
 import { asJsonObject, asNumber, asText, isRecord } from "./parse.js";
@@ -506,6 +506,26 @@ export const parsePealError = (caught: unknown): ParsedPealError => {
   };
 };
 
+const buildSafeErrorPayload = (
+  message: string,
+  httpCode: string | undefined,
+  caught: unknown
+): JsonObject => {
+  const payload: JsonObject = { message };
+
+  if (httpCode !== undefined) {
+    payload.httpCode = httpCode;
+  }
+
+  const body = extractResponseBody(caught);
+
+  if (body !== undefined) {
+    payload.body = asJsonObject(body);
+  }
+
+  return payload;
+};
+
 export const toPealApiError = (
   node: INode,
   caught: unknown,
@@ -518,12 +538,14 @@ export const toPealApiError = (
     const suffix =
       itemIndex === undefined || hasItemTag ? "" : ` [item ${itemIndex}]`;
 
+    const httpCode = caught.httpCode ?? undefined;
+
     const wrapped = new NodeApiError(
       node,
-      asJsonObject(caught.cause ?? caught),
+      buildSafeErrorPayload(existingMessage, httpCode, caught),
       {
         description: caught.description ?? undefined,
-        httpCode: caught.httpCode ?? undefined,
+        httpCode,
         itemIndex,
         message: `${existingMessage}${suffix}`,
       }
@@ -541,15 +563,16 @@ export const toPealApiError = (
   const parsed = parsePealError(caught);
   const suffix = itemIndex === undefined ? "" : ` [item ${itemIndex}]`;
 
-  const source =
-    caught instanceof NodeApiError ? (caught.cause ?? caught) : caught;
-
-  const formatted = new NodeApiError(node, asJsonObject(source), {
-    description: parsed.description,
-    httpCode: parsed.httpCode,
-    itemIndex,
-    message: `${parsed.message}${suffix}`,
-  });
+  const formatted = new NodeApiError(
+    node,
+    buildSafeErrorPayload(parsed.message, parsed.httpCode, caught),
+    {
+      description: parsed.description,
+      httpCode: parsed.httpCode,
+      itemIndex,
+      message: `${parsed.message}${suffix}`,
+    }
+  );
 
   formatted.description = parsed.description;
   FORMATTED_PEAL_ERRORS.add(formatted);

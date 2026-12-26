@@ -445,6 +445,9 @@ const main = async (): Promise<void> => {
           "Upsert Profile": {
             main: [[{ index: 0, node: "Get Many Profiles", type: "main" }]],
           },
+          "Validate Post": {
+            main: [[{ index: 0, node: "Cancel Missing Post", type: "main" }]],
+          },
           Webhook: {
             main: [[{ index: 0, node: "Get Usage", type: "main" }]],
           },
@@ -607,6 +610,25 @@ const main = async (): Promise<void> => {
             type: "@peal-social/n8n-nodes-peal.peal",
             typeVersion: 1,
           },
+          {
+            continueOnFail: true,
+            credentials: {
+              pealApi: { id: pealCred.id, name: "Peal E2E API" },
+            },
+            id: "10",
+            name: "Cancel Missing Post",
+            onError: "continueRegularOutput",
+            parameters: {
+              additionalFields: {},
+              authentication: "pealApi",
+              operation: "cancel",
+              postId: { mode: "id", value: "post_missing_e2e" },
+              resource: "post",
+            },
+            position: [1980, 0],
+            type: "@peal-social/n8n-nodes-peal.peal",
+            typeVersion: 1,
+          },
         ],
         settings: {},
       }
@@ -651,6 +673,9 @@ const main = async (): Promise<void> => {
     const validateOut =
       runData["Validate Post"]?.[0]?.data?.main?.[0]?.[0]?.json;
 
+    const cancelErrorOut =
+      runData["Cancel Missing Post"]?.[0]?.data?.main?.[0]?.[0]?.json;
+
     if (usageOut?.workspaceId !== "ws_northstar") {
       throw new Error(
         `Unexpected Get Usage output: ${JSON.stringify(usageOut)}`
@@ -679,8 +704,21 @@ const main = async (): Promise<void> => {
       throw new Error("Validate Post returned empty output");
     }
 
+    const cancelErrMsg =
+      typeof cancelErrorOut?.error === "string" ? cancelErrorOut.error : "";
+
+    if (!cancelErrMsg.includes("Post was not found")) {
+      throw new Error(
+        `Unexpected 422 error-path output (expected formatted PostNotFound): ${JSON.stringify(cancelErrorOut)}`
+      );
+    }
+
+    if (JSON.stringify(actionExec).includes("peal_dev_agent")) {
+      throw new Error("Execution payload leaked API key token!");
+    }
+
     console.log(
-      `[e2e] Action workflow PASSED: 8 live Peal v2 nodes executed cleanly (ws_northstar, profile ext_${runId}, 2 queue slots, post_seed_1, validation ok)`
+      `[e2e] Action workflow PASSED: 9 live Peal v2 nodes executed cleanly (ws_northstar, profile ext_${runId}, 2 queue slots, post_seed_1, validation ok, 422 PostNotFound formatted without secret leak)`
     );
 
     // 7. PealTrigger E2E: Signed HMAC-SHA256 verification, 401 tamper rejection, 200 filtered ignore, synthetic test event, real post.published event

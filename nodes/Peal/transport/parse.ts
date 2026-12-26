@@ -48,8 +48,25 @@ export const asNumber = (value: unknown): number | undefined => {
   return undefined;
 };
 
-export const asBoolean = (value: unknown): boolean | undefined =>
-  typeof value === "boolean" ? value : undefined;
+export const asBoolean = (value: unknown): boolean | undefined => {
+  if (typeof value === "boolean") {
+    return value;
+  }
+
+  if (typeof value === "string") {
+    const normalized = value.trim().toLowerCase();
+
+    if (normalized === "true") {
+      return true;
+    }
+
+    if (normalized === "false") {
+      return false;
+    }
+  }
+
+  return undefined;
+};
 
 export const asStringArray = (value: unknown): string[] => {
   if (typeof value === "string") {
@@ -211,7 +228,13 @@ export const readNextCursor = (value: unknown): string | undefined => {
   return undefined;
 };
 
-export const toJsonValue = (value: unknown): JsonValue => {
+const MAX_JSON_DEPTH = 16;
+
+const toJsonValueInternal = (
+  value: unknown,
+  seen: WeakSet<object>,
+  depth: number
+): JsonValue => {
   if (
     value === null ||
     typeof value === "string" ||
@@ -221,18 +244,38 @@ export const toJsonValue = (value: unknown): JsonValue => {
     return value;
   }
 
+  if (depth >= MAX_JSON_DEPTH) {
+    return "[Truncated]";
+  }
+
   if (Array.isArray(value)) {
-    return value.map((item) => toJsonValue(item));
+    if (seen.has(value)) {
+      return "[Circular]";
+    }
+
+    seen.add(value);
+    const out = value.map((item) => toJsonValueInternal(item, seen, depth + 1));
+
+    seen.delete(value);
+
+    return out;
   }
 
   if (isRecord(value)) {
+    if (seen.has(value)) {
+      return "[Circular]";
+    }
+
+    seen.add(value);
     const out: JsonObject = {};
 
     for (const [key, entry] of Object.entries(value)) {
       if (entry !== undefined) {
-        out[key] = toJsonValue(entry);
+        out[key] = toJsonValueInternal(entry, seen, depth + 1);
       }
     }
+
+    seen.delete(value);
 
     return out;
   }
@@ -240,8 +283,15 @@ export const toJsonValue = (value: unknown): JsonValue => {
   return null;
 };
 
+export const toJsonValue = (value: unknown): JsonValue =>
+  toJsonValueInternal(value, new WeakSet<object>(), 0);
+
 export const asJsonObject = (value: unknown): JsonObject => {
+  const seen = new WeakSet<object>();
+
   if (value instanceof Error) {
+    seen.add(value);
+
     const out: JsonObject = {
       message: value.message,
       name: value.name,
@@ -249,7 +299,7 @@ export const asJsonObject = (value: unknown): JsonObject => {
 
     for (const [key, entry] of Object.entries(value)) {
       if (entry !== undefined) {
-        out[key] = toJsonValue(entry);
+        out[key] = toJsonValueInternal(entry, seen, 1);
       }
     }
 
@@ -257,11 +307,13 @@ export const asJsonObject = (value: unknown): JsonObject => {
   }
 
   if (isRecord(value)) {
+    seen.add(value);
+
     const out: JsonObject = {};
 
     for (const [key, entry] of Object.entries(value)) {
       if (entry !== undefined) {
-        out[key] = toJsonValue(entry);
+        out[key] = toJsonValueInternal(entry, seen, 1);
       }
     }
 
