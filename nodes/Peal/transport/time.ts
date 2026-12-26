@@ -153,16 +153,14 @@ export const resolveIsoTimestamp = (
     return undefined;
   }
 
+  if (FLOATING_DATETIME_PATTERN.test(raw)) {
+    return resolveWallClockInTimeZone(raw, timeZone);
+  }
+
   if (OFFSET_SUFFIX_PATTERN.test(raw)) {
     const parsed = new Date(raw);
 
     return Number.isNaN(parsed.getTime()) ? undefined : parsed.toISOString();
-  }
-
-  const wallResolved = resolveWallClockInTimeZone(raw, timeZone);
-
-  if (wallResolved !== undefined) {
-    return wallResolved;
   }
 
   const fallback = new Date(raw);

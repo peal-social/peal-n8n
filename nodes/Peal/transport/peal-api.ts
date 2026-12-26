@@ -117,7 +117,8 @@ export const pealRequest = async (
   };
 
   if (options.body !== undefined) {
-    requestOptions.body = options.body;
+    requestOptions.body =
+      Object.keys(options.body).length === 0 ? "{}" : options.body;
   }
 
   if (options.qs !== undefined && Object.keys(options.qs).length > 0) {

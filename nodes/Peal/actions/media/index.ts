@@ -17,6 +17,7 @@ import {
   asNumber,
   asRecordArray,
   asText,
+  asTokenList,
   isRecord,
   unwrapData,
 } from "../../transport/parse.js";
@@ -557,23 +558,9 @@ const executeImportFromUrl = async (
 
 const parsePartNumbers = (
   ctx: IExecuteFunctions,
-  raw: string | undefined,
+  tokens: readonly string[],
   itemIndex: number
 ): number[] => {
-  if (raw === undefined) {
-    throw toPealOperationError(
-      ctx.getNode(),
-      "Part Numbers are required",
-      "Provide a comma-separated list of positive part numbers such as 1, 2, 3",
-      itemIndex
-    );
-  }
-
-  const tokens = raw
-    .split(",")
-    .map((token) => token.trim())
-    .filter((token) => token.length > 0);
-
   if (tokens.length === 0) {
     throw toPealOperationError(
       ctx.getNode(),
@@ -611,7 +598,7 @@ const executeResignParts = async (
 
   const partNumbers = parsePartNumbers(
     ctx,
-    asText(ctx.getNodeParameter("partNumbers", itemIndex, "")),
+    asTokenList(ctx.getNodeParameter("partNumbers", itemIndex, "")),
     itemIndex
   );
 

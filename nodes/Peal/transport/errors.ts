@@ -325,6 +325,10 @@ export const toPealApiError = (
       }
     );
 
+    if (caught.description !== undefined && caught.description !== null) {
+      wrapped.description = caught.description;
+    }
+
     FORMATTED_PEAL_ERRORS.add(wrapped);
 
     return wrapped;
@@ -343,6 +347,7 @@ export const toPealApiError = (
     message: `${parsed.message}${suffix}`,
   });
 
+  formatted.description = parsed.description;
   FORMATTED_PEAL_ERRORS.add(formatted);
 
   return formatted;

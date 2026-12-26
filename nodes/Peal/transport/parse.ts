@@ -76,6 +76,41 @@ export const asStringArray = (value: unknown): string[] => {
   return out;
 };
 
+export const asTokenList = (value: unknown): string[] => {
+  if (typeof value === "string") {
+    return value
+      .split(",")
+      .map((entry) => entry.trim())
+      .filter((entry) => entry.length > 0);
+  }
+
+  if (typeof value === "number") {
+    return [String(value)];
+  }
+
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  const out: string[] = [];
+
+  for (const item of value) {
+    if (typeof item === "string") {
+      const trimmed = item.trim();
+
+      if (trimmed.length > 0) {
+        out.push(trimmed);
+      }
+    } else if (typeof item === "number") {
+      out.push(String(item));
+    } else if (item !== null && item !== undefined) {
+      out.push(String(item));
+    }
+  }
+
+  return out;
+};
+
 export const asRecordArray = (value: unknown): Record<string, unknown>[] => {
   if (!Array.isArray(value)) {
     return [];
