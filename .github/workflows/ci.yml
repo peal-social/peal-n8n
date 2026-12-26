@@ -118,4 +118,6 @@ jobs:
       - name: Verify npm prerelease and pack dry-run
         env:
           RELEASE_MODE: "true"
-        run: npm publish --access public --dry-run
+        run: |
+          npm run prepublishOnly
+          npm pack --dry-run

@@ -26,7 +26,7 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: "Run all gates and npm publish --dry-run without publishing"
+        description: "Run all gates, prepublishOnly, and npm pack --dry-run without publishing"
         required: false
         type: boolean
         default: false
@@ -50,6 +50,7 @@ jobs:
       id-token: write
     outputs:
       dry_run: ${{ steps.meta.outputs.dry_run }}
+      is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
       package_name: ${{ steps.meta.outputs.package_name }}
       tag: ${{ steps.meta.outputs.tag }}
       version: ${{ steps.meta.outputs.version }}
@@ -78,6 +79,12 @@ jobs:
           if [[ ! "$PKG_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
             echo "Invalid package.json version: $PKG_VERSION"
             exit 1
+          fi
+
+          if [[ "$PKG_VERSION" == *-* ]]; then
+            IS_PRERELEASE="true"
+          else
+            IS_PRERELEASE="false"
           fi
 
           if [ "$GITHUB_EVENT_NAME" = "push" ]; then
@@ -117,6 +124,7 @@ jobs:
             echo "version=$PKG_VERSION"
             echo "tag=$TAG_NAME"
             echo "dry_run=$DRY_RUN"
+            echo "is_prerelease=$IS_PRERELEASE"
           } >> "$GITHUB_OUTPUT"
 
       - run: pnpm install --frozen-lockfile
@@ -136,6 +144,7 @@ jobs:
       - name: Publish with provenance
         env:
           DRY_RUN: ${{ steps.meta.outputs.dry_run }}
+          IS_PRERELEASE: ${{ steps.meta.outputs.is_prerelease }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           RELEASE_MODE: "true"
         run: |
@@ -147,7 +156,10 @@ jobs:
             fi
           fi
           if [ "$DRY_RUN" = "true" ]; then
-            npm publish --access public --dry-run
+            npm run prepublishOnly
+            npm pack --dry-run
+          elif [ "$IS_PRERELEASE" = "true" ]; then
+            npm publish --access public --provenance --tag next
           else
             npm publish --access public --provenance
           fi
@@ -193,6 +205,7 @@ jobs:
       - name: Create GitHub Release from CHANGELOG.md
         env:
           GH_TOKEN: ${{ github.token }}
+          IS_PRERELEASE: ${{ needs.publish.outputs.is_prerelease }}
           PKG_NAME: ${{ needs.publish.outputs.package_name }}
           RELEASE_TAG: ${{ needs.publish.outputs.tag }}
           RELEASE_VERSION: ${{ needs.publish.outputs.version }}
@@ -224,7 +237,14 @@ jobs:
             );
           ' "$RUNNER_TEMP/release-notes.md"
 
-          gh release create "$RELEASE_TAG" \
-            --target "$GITHUB_SHA" \
-            --title "$RELEASE_TAG" \
+          RELEASE_ARGS=(
+            "$RELEASE_TAG"
+            --target "$GITHUB_SHA"
+            --title "$RELEASE_TAG"
             --notes-file "$RUNNER_TEMP/release-notes.md"
+          )
+          if [ "$IS_PRERELEASE" = "true" ]; then
+            RELEASE_ARGS+=(--prerelease)
+          fi
+
+          gh release create "${RELEASE_ARGS[@]}"
