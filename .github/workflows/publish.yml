@@ -1,30 +1,33 @@
-# Publishes the package to npm when a version tag is pushed, with a provenance
-# statement: n8n verifies community nodes only when GitHub Actions published
-# them. `pnpm run release` on a machine bumps the version, writes the
-# changelog, tags and pushes, which starts this workflow.
+# Publishes @peal-social/n8n-nodes-peal to npm on version tag push with an npm
+# provenance attestation (mandatory for n8n Verified Community Nodes from
+# May 1, 2026).
 #
-# npm trusts this workflow through Trusted Publishing (package settings on
-# npmjs.com: repository peal-social/peal-n8n, workflow publish.yml), so no
-# token is stored here. npm sets that up only for a package that exists: the
-# very first publish takes a short-lived token in the NPM_TOKEN secret, which
-# is deleted once Trusted Publishing is on. npm prefers the workflow's OIDC
-# token when both are there.
+# One-time Trusted Publisher setup on npmjs.com (package settings):
+#   Repository owner: peal-social
+#   Repository name:  peal-n8n
+#   Workflow name:    publish.yml
+#
+# When NPM_TOKEN is unset, npm authenticates via GitHub Actions OIDC
+# (id-token: write). When NPM_TOKEN is set as a fallback granular token,
+# npm uses it while still signing provenance via OIDC.
 
 name: Publish
 
 on:
   push:
-    tags: ["*.*.*"]
+    tags:
+      - "*.*.*"
+      - "v*.*.*"
 
 permissions:
   contents: read
 
 jobs:
-  publish:
+  verify-and-publish:
+    name: Verify and publish to npm
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      # For npm's provenance statement and Trusted Publishing.
       id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -35,17 +38,43 @@ jobs:
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 26.13.1
+          node-version: 24
           registry-url: https://registry.npmjs.org/
+          cache: pnpm
+
+      - name: Verify git tag matches package.json version
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          PKG_VERSION="$(node -p "require('./package.json').version")"
+          if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
+            echo "Tag version ($TAG_VERSION) does not match package.json version ($PKG_VERSION)"
+            exit 1
+          fi
 
       - run: pnpm install --frozen-lockfile
+
+      - run: pnpm run check
 
       - run: pnpm run typecheck
 
       - run: pnpm run test
 
-      # In GitHub Actions, n8n's release lints, builds and runs npm publish
-      # with provenance.
-      - run: pnpm run release
+      - run: pnpm run build
+
+      - run: pnpm run scan
+
+      - run: pnpm run smoke
+
+      - name: Publish with provenance
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          RELEASE_MODE: "true"
+        run: |
+          if [ -z "${NODE_AUTH_TOKEN:-}" ]; then
+            unset NODE_AUTH_TOKEN
+            if [ -n "${NPM_CONFIG_USERCONFIG:-}" ] && [ -f "$NPM_CONFIG_USERCONFIG" ]; then
+              grep -v '_authToken=' "$NPM_CONFIG_USERCONFIG" > "${NPM_CONFIG_USERCONFIG}.tmp" || true
+              mv "${NPM_CONFIG_USERCONFIG}.tmp" "$NPM_CONFIG_USERCONFIG"
+            fi
+          fi
+          npm publish --access public --provenance
