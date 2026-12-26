@@ -7,50 +7,64 @@ import type {
 } from "n8n-workflow";
 
 export class PealApi implements ICredentialType {
-  authenticate: IAuthenticateGeneric = {
-    properties: {
-      headers: { Authorization: "=Bearer {{$credentials.apiKey}}" },
-    },
-    type: "generic",
-  };
+  name = "pealApi";
 
   displayName = "Peal API";
 
-  documentationUrl = "https://github.com/peal-social/peal-n8n#credentials";
+  documentationUrl = "https://peal.social/docs/developers/authentication";
 
   icon: Icon = {
     dark: "file:../icons/peal.dark.svg",
     light: "file:../icons/peal.svg",
   };
 
-  name = "pealApi";
-
   properties: INodeProperties[] = [
     {
-      displayName: "API Key",
       default: "",
       description:
-        "An API key of your workspace, starting with peal_. Create one in Peal: open the workspace's Settings, then API keys.",
+        "Workspace API key created in Peal under Settings → API Keys. Requires workspace:read for credential testing and automatic workspace discovery",
+      displayName: "API Key",
       name: "apiKey",
+      placeholder: "e.g. peal_sk_...",
       required: true,
       type: "string",
       typeOptions: { password: true },
     },
     {
-      displayName: "Server",
-      default: "https://app.peal.social",
+      default: "https://api.peal.social",
       description:
-        "The address of your Peal server. Change it only if you run Peal yourself.",
+        "Base URL of the Peal API without a trailing /v1 path. Leave the default for Peal Cloud or enter your self-hosted origin",
+      displayName: "API Base URL",
       name: "server",
+      placeholder: "e.g. https://api.peal.social",
+      type: "string",
+    },
+    {
+      default: "",
+      description:
+        "Optional workspace ID override for restricted keys that do not include workspace:read. Leave empty to discover it automatically",
+      displayName: "Workspace ID",
+      name: "workspaceId",
+      placeholder: "e.g. ws_...",
       type: "string",
     },
   ];
 
+  authenticate: IAuthenticateGeneric = {
+    properties: {
+      headers: {
+        Authorization: "=Bearer {{$credentials.apiKey}}",
+      },
+    },
+    type: "generic",
+  };
+
   test: ICredentialTestRequest = {
     request: {
       baseURL:
-        '={{ ($credentials.server || "https://app.peal.social").replace(/\\/+$/, "") + "/api/v1" }}',
-      url: "/credential",
+        '={{ ($credentials.server || "https://api.peal.social").replace(/\\/+$/, "") }}',
+      method: "GET",
+      url: "/v1/usage",
     },
   };
 }

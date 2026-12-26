@@ -3,12 +3,25 @@
   "nodeVersion": "1.0",
   "codexVersion": "1.0",
   "categories": ["Marketing & Content"],
+  "alias": [
+    "Peal",
+    "Webhook",
+    "Social Media",
+    "Publishing",
+    "Ads",
+    "Analytics",
+    "Reviews"
+  ],
   "resources": {
     "credentialDocumentation": [
-      { "url": "https://github.com/peal-social/peal-n8n#credentials" }
+      {
+        "url": "https://peal.social/docs/developers/webhooks"
+      }
     ],
     "primaryDocumentation": [
-      { "url": "https://github.com/peal-social/peal-n8n#readme" }
+      {
+        "url": "https://peal.social/docs/developers/n8n"
+      }
     ]
   }
 }

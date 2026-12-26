@@ -7,11 +7,11 @@ export const untouched = [
   "eslint.config.mjs",
   "pnpm-lock.yaml",
   "CHANGELOG.md",
+  "contract/**",
 ];
 
 export default defineConfig({
   ...ultracite,
   ignorePatterns: [...(ultracite.ignorePatterns ?? []), ...untouched],
-  // Keep prose wrapped as written rather than joining each paragraph into one line.
   proseWrap: "preserve",
 });
