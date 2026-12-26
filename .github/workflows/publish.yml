@@ -1,51 +1,250 @@
-# Publishes the package to npm when a version tag is pushed, with a provenance
-# statement: n8n verifies community nodes only when GitHub Actions published
-# them. `pnpm run release` on a machine bumps the version, writes the
-# changelog, tags and pushes, which starts this workflow.
+# Publishes @peal-social/n8n-nodes-peal to npm with an npm provenance
+# attestation (mandatory for n8n Verified Community Nodes from May 1, 2026)
+# and creates the matching GitHub Release from CHANGELOG.md.
 #
-# npm trusts this workflow through Trusted Publishing (package settings on
-# npmjs.com: repository peal-social/peal-n8n, workflow publish.yml), so no
-# token is stored here. npm sets that up only for a package that exists: the
-# very first publish takes a short-lived token in the NPM_TOKEN secret, which
-# is deleted once Trusted Publishing is on. npm prefers the workflow's OIDC
-# token when both are there.
+# Ways to trigger:
+#   1. Push a version tag on main: `git tag v1.0.0 && git push origin v1.0.0`
+#   2. GitHub Actions UI: Actions -> Publish -> Run workflow (from `main`),
+#      with optional `dry_run: true` to test the full pipeline safely first.
+#
+# One-time Trusted Publisher setup on npmjs.com (package settings):
+#   Repository owner: peal-social
+#   Repository name:  peal-n8n
+#   Workflow name:    publish.yml
+#
+# When NPM_TOKEN is unset, npm authenticates via GitHub Actions OIDC
+# (id-token: write). When NPM_TOKEN is set as a fallback granular token,
+# npm uses it while still signing provenance via OIDC.
 
 name: Publish
 
 on:
   push:
-    tags: ["*.*.*"]
+    tags:
+      - "*.*.*"
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Run all gates, prepublishOnly, and npm pack --dry-run without publishing"
+        required: false
+        type: boolean
+        default: false
 
-permissions:
-  contents: read
+permissions: {}
+
+concurrency:
+  group: publish-npm
+  cancel-in-progress: false
+
+env:
+  DO_NOT_TRACK: "1"
 
 jobs:
   publish:
+    name: Verify and publish to npm
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
-      # For npm's provenance statement and Trusted Publishing.
       id-token: write
+    outputs:
+      dry_run: ${{ steps.meta.outputs.dry_run }}
+      is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
+      package_name: ${{ steps.meta.outputs.package_name }}
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26.13.1
+          node-version: 24
+          package-manager-cache: false
           registry-url: https://registry.npmjs.org/
 
+      - name: Validate release metadata and git ancestry
+        id: meta
+        env:
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          PKG_NAME="$(node -p "require('./package.json').name")"
+          PKG_VERSION="$(node -p "require('./package.json').version")"
+
+          if [[ ! "$PKG_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid package.json version: $PKG_VERSION"
+            exit 1
+          fi
+
+          if [[ "$PKG_VERSION" == *-* ]]; then
+            IS_PRERELEASE="true"
+          else
+            IS_PRERELEASE="false"
+          fi
+
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            TAG_NAME="$GITHUB_REF_NAME"
+            TAG_VERSION="${TAG_NAME#v}"
+            if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
+              echo "Tag version ($TAG_VERSION) does not match package.json version ($PKG_VERSION)"
+              exit 1
+            fi
+            if ! git merge-base --is-ancestor HEAD origin/main; then
+              echo "Refusing to publish tag $TAG_NAME because commit $GITHUB_SHA is not on main"
+              exit 1
+            fi
+            DRY_RUN="false"
+          else
+            if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+              echo "Manual publish must run from main (got $GITHUB_REF)"
+              exit 1
+            fi
+            TAG_NAME="v${PKG_VERSION}"
+            if [ "$INPUT_DRY_RUN" = "true" ]; then
+              DRY_RUN="true"
+            else
+              DRY_RUN="false"
+            fi
+          fi
+
+          if [ "$DRY_RUN" != "true" ]; then
+            if npm view "${PKG_NAME}@${PKG_VERSION}" version >/dev/null 2>&1; then
+              echo "${PKG_NAME}@${PKG_VERSION} is already published on npm"
+              exit 1
+            fi
+          fi
+
+          {
+            echo "package_name=$PKG_NAME"
+            echo "version=$PKG_VERSION"
+            echo "tag=$TAG_NAME"
+            echo "dry_run=$DRY_RUN"
+            echo "is_prerelease=$IS_PRERELEASE"
+          } >> "$GITHUB_OUTPUT"
+
       - run: pnpm install --frozen-lockfile
+
+      - run: pnpm run check
 
       - run: pnpm run typecheck
 
       - run: pnpm run test
 
-      # In GitHub Actions, n8n's release lints, builds and runs npm publish
-      # with provenance.
-      - run: pnpm run release
+      - run: pnpm run build
+
+      - run: pnpm run scan
+
+      - run: pnpm run smoke
+
+      - name: Publish with provenance
         env:
+          DRY_RUN: ${{ steps.meta.outputs.dry_run }}
+          IS_PRERELEASE: ${{ steps.meta.outputs.is_prerelease }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          RELEASE_MODE: "true"
+        run: |
+          if [ -z "${NODE_AUTH_TOKEN:-}" ]; then
+            unset NODE_AUTH_TOKEN
+            if [ -n "${NPM_CONFIG_USERCONFIG:-}" ] && [ -f "$NPM_CONFIG_USERCONFIG" ]; then
+              grep -v '_authToken=' "$NPM_CONFIG_USERCONFIG" > "${NPM_CONFIG_USERCONFIG}.tmp" || true
+              mv "${NPM_CONFIG_USERCONFIG}.tmp" "$NPM_CONFIG_USERCONFIG"
+            fi
+          fi
+          if [ "$DRY_RUN" = "true" ]; then
+            npm run prepublishOnly
+            npm pack --dry-run
+          elif [ "$IS_PRERELEASE" = "true" ]; then
+            npm publish --access public --provenance --tag next
+          else
+            npm publish --access public --provenance
+          fi
+
+      - name: Verify published package and npm provenance attestation
+        if: steps.meta.outputs.dry_run != 'true'
+        env:
+          PKG_NAME: ${{ steps.meta.outputs.package_name }}
+          PKG_VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          for attempt in $(seq 1 12); do
+            if META="$(npm view "${PKG_NAME}@${PKG_VERSION}" --json 2>/dev/null)" && [ -n "$META" ]; then
+              if node -e '
+                const meta = JSON.parse(process.argv[1]);
+                const prov = meta?.dist?.attestations?.provenance?.predicateType;
+                if (typeof prov !== "string" || prov.length === 0) {
+                  process.exit(1);
+                }
+                console.log("Verified npm provenance:", prov);
+              ' "$META"; then
+                exit 0
+              fi
+            fi
+            echo "Waiting for npm registry metadata and provenance (attempt $attempt/12)..."
+            sleep 5
+          done
+          echo "Failed to confirm npm provenance attestation for ${PKG_NAME}@${PKG_VERSION}"
+          exit 1
+
+  github-release:
+    name: Create GitHub Release
+    needs: publish
+    if: needs.publish.outputs.dry_run != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Create GitHub Release from CHANGELOG.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IS_PRERELEASE: ${{ needs.publish.outputs.is_prerelease }}
+          PKG_NAME: ${{ needs.publish.outputs.package_name }}
+          RELEASE_TAG: ${{ needs.publish.outputs.tag }}
+          RELEASE_VERSION: ${{ needs.publish.outputs.version }}
+        run: |
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "GitHub Release $RELEASE_TAG already exists; skipping."
+            exit 0
+          fi
+
+          node -e '
+            const fs = require("node:fs");
+            const version = process.env.RELEASE_VERSION;
+            const pkgName = process.env.PKG_NAME;
+            const lines = fs.readFileSync("CHANGELOG.md", "utf8").split(/\r?\n/);
+            const heading = "## " + version;
+            const start = lines.findIndex((line) => line.trim() === heading);
+            let section = "";
+            if (start !== -1) {
+              const endOffset = lines.slice(start + 1).findIndex((line) => line.startsWith("## "));
+              const bodyLines = endOffset === -1
+                ? lines.slice(start + 1)
+                : lines.slice(start + 1, start + 1 + endOffset);
+              section = bodyLines.join("\n").trim();
+            }
+            const footer = "\n\n---\n\nPublished to npm with provenance: https://www.npmjs.com/package/" + pkgName + "/v/" + version + "\n";
+            fs.writeFileSync(
+              process.argv[1],
+              (section.length > 0 ? section : "Release " + version + ".") + footer
+            );
+          ' "$RUNNER_TEMP/release-notes.md"
+
+          RELEASE_ARGS=(
+            "$RELEASE_TAG"
+            --target "$GITHUB_SHA"
+            --title "$RELEASE_TAG"
+            --notes-file "$RUNNER_TEMP/release-notes.md"
+          )
+          if [ "$IS_PRERELEASE" = "true" ]; then
+            RELEASE_ARGS+=(--prerelease)
+          fi
+
+          gh release create "${RELEASE_ARGS[@]}"
