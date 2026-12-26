@@ -31,6 +31,7 @@ export default defineConfig({
         "nodes/Peal/transport/errors.ts",
         "nodes/Peal/transport/output.ts",
         "nodes/Peal/transport/presigned-upload.ts",
+        "nodes/Peal/transport/time.ts",
       ],
       rules: {
         "anti-slop/no-runtime-typeof": "off",

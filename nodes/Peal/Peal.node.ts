@@ -19,11 +19,7 @@ import {
   searchReviewBatches,
   searchWebhookEndpoints,
 } from "./methods/list-search.js";
-import {
-  getAdAccounts,
-  getProfiles,
-  getSocialAccounts,
-} from "./methods/load-options.js";
+import { getSocialAccounts } from "./methods/load-options.js";
 
 export class Peal implements INodeType {
   description: INodeTypeDescription = {
@@ -66,6 +62,7 @@ export class Peal implements INodeType {
         displayName: "Authentication",
         name: "authentication",
         type: "options",
+        noDataExpression: true,
         default: "pealApi",
         options: [
           {
@@ -145,8 +142,6 @@ export class Peal implements INodeType {
       searchWebhookEndpoints,
     },
     loadOptions: {
-      getAdAccounts,
-      getProfiles,
       getSocialAccounts,
     },
   };

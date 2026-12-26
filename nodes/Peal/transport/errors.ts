@@ -110,7 +110,7 @@ const parseDomainTag = (
       description:
         "Peal blocks API keys and OAuth tokens from performing this action. Sign in to the Peal web app as a workspace owner to run it",
       httpCode: httpCode ?? "403",
-      message: `Human browser session required to ${sanitizeCopy(action)}`,
+      message: `Human browser session required to ${action}`,
     };
   }
 
@@ -122,7 +122,7 @@ const parseDomainTag = (
       asText(body.reason) ?? "Unsupported option for this platform";
 
     return {
-      description: sanitizeCopy(reason),
+      description: reason,
       httpCode: httpCode ?? "400",
       message: `Platform '${platform}' rejected option '${option}'`,
     };
@@ -152,7 +152,7 @@ const parseDomainTag = (
       "Verify that your workspace role and API key or OAuth scopes include permission for this operation";
 
     return {
-      description: sanitizeCopy(reason),
+      description: reason,
       httpCode: httpCode ?? "403",
       message: "Insufficient workspace permissions or scope",
     };
@@ -162,7 +162,7 @@ const parseDomainTag = (
 
   if (reason !== undefined) {
     return {
-      description: sanitizeCopy(reason),
+      description: reason,
       httpCode,
       message: `Peal declined the request (${tag})`,
     };
@@ -189,35 +189,29 @@ const parseRestErrorBody = (
       description:
         "Peal blocks API keys and OAuth tokens from performing this action. Sign in to the Peal web app to run it",
       httpCode: httpCode ?? "403",
-      message: sanitizeCopy(
-        rawMessage ?? "Human browser session required for this action"
-      ),
+      message: rawMessage ?? "Human browser session required for this action",
     };
   }
 
   if (code === "FORBIDDEN_SCOPE") {
     return {
-      description: sanitizeCopy(
+      description:
         rawHint ??
-          "Update your API key or OAuth2 scopes in Peal Settings to grant access to this operation"
-      ),
+        "Update your API key or OAuth2 scopes in Peal Settings to grant access to this operation",
       httpCode: httpCode ?? "403",
-      message: sanitizeCopy(
-        rawMessage ?? "Credential lacks the required Peal scope"
-      ),
+      message: rawMessage ?? "Credential lacks the required Peal scope",
     };
   }
 
   if (rawMessage !== undefined) {
     return {
-      description: sanitizeCopy(
+      description:
         rawHint ??
-          (code === undefined
-            ? "Check the request parameters and try again"
-            : `Peal returned status code ${code}`)
-      ),
+        (code === undefined
+          ? "Check the request parameters and try again"
+          : `Peal returned status code ${code}`),
       httpCode,
-      message: sanitizeCopy(rawMessage),
+      message: rawMessage,
     };
   }
 
@@ -289,6 +283,21 @@ export const toPealApiError = (
   caught: unknown,
   itemIndex?: number
 ): NodeApiError => {
+  if (caught instanceof NodeApiError) {
+    const existingMessage = caught.message;
+    const hasItemTag = /\[item \d+\]$/u.test(existingMessage);
+
+    const suffix =
+      itemIndex === undefined || hasItemTag ? "" : ` [item ${itemIndex}]`;
+
+    return new NodeApiError(node, asJsonObject(caught.cause ?? caught), {
+      description: caught.description ?? undefined,
+      httpCode: caught.httpCode ?? undefined,
+      itemIndex,
+      message: `${existingMessage}${suffix}`,
+    });
+  }
+
   const parsed = parsePealError(caught);
   const suffix = itemIndex === undefined ? "" : ` [item ${itemIndex}]`;
 

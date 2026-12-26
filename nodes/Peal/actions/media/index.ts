@@ -797,7 +797,7 @@ const executeUpload = async (
   const requestedPartSize = asNumber(additionalFields.partSizeBytes);
 
   if (requestedPartSize !== undefined) {
-    initBody.partSizeBytes = requestedPartSize;
+    initBody.partSizeBytes = Math.trunc(requestedPartSize);
   }
 
   const profileId = asText(additionalFields.profileId);

@@ -98,10 +98,10 @@ const webhookFields: INodeProperties[] = [
     },
   },
   {
-    displayName: "Output Mode",
+    displayName: "Output",
     name: "outputMode",
     type: "options",
-    default: "raw",
+    default: "simplified",
     description: "Control which fields are returned for each webhook endpoint",
     displayOptions: {
       show: {
@@ -116,7 +116,7 @@ const webhookFields: INodeProperties[] = [
     ],
   },
   {
-    displayName: "Selected Fields",
+    displayName: "Fields",
     name: "selectedFields",
     type: "multiOptions",
     default: [],
@@ -237,7 +237,7 @@ const executeGetMany = async (
     : (asNumber(ctx.getNodeParameter("limit", itemIndex, 50)) ?? 50);
 
   const outputMode = readOutputMode(
-    ctx.getNodeParameter("outputMode", itemIndex, "raw")
+    ctx.getNodeParameter("outputMode", itemIndex, "simplified")
   );
 
   const selectedFields =

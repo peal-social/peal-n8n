@@ -3,7 +3,7 @@ import type {
   INodeExecutionData,
   INodeProperties,
 } from "n8n-workflow";
-import { NodeApiError, NodeOperationError } from "n8n-workflow";
+import { NodeOperationError } from "n8n-workflow";
 
 import { toPealApiError, toPealOperationError } from "../transport/errors.js";
 import type { PealExecutionCache } from "../transport/peal-api.js";
@@ -83,19 +83,6 @@ const executeItem = async (
 
     if (error instanceof NodeOperationError) {
       throw new NodeOperationError(ctx.getNode(), error, { itemIndex });
-    }
-
-    if (error instanceof NodeApiError) {
-      throw new NodeApiError(
-        ctx.getNode(),
-        { message: error.message },
-        {
-          description: error.description ?? undefined,
-          httpCode: error.httpCode ?? undefined,
-          itemIndex,
-          message: error.message,
-        }
-      );
     }
 
     throw toPealApiError(ctx.getNode(), error, itemIndex);

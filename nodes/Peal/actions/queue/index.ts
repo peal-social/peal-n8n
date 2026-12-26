@@ -244,7 +244,8 @@ const executeConfigureSlots = async (
 ): Promise<IDataObject> => {
   const timeZone =
     asText(ctx.getNodeParameter("timeZone", itemIndex, "")) ??
-    ctx.getTimezone();
+    asText(ctx.getTimezone()) ??
+    "UTC";
 
   const rawSlots = asDataObject(ctx.getNodeParameter("slots", itemIndex, {}));
   const slots = parseQueueSlots(ctx, rawSlots, itemIndex);

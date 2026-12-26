@@ -152,7 +152,7 @@ const executeGetKeys = async (
 
   return {
     apiKeys: recordMapToList(view?.apiKeys, "keyId"),
-    oauthClients: recordMapToList(view?.oauthClients, "clientId"),
+    oauthClients: recordMapToList(view?.oauthClients, "consentId"),
   };
 };
 

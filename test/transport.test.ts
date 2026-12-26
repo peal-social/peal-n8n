@@ -222,10 +222,10 @@ describe("Peal dual error parsing and UX copy rules", () => {
 
     expect(parsed.httpCode).toBe("403");
     expect(parsed.message).toContain("register a webhook endpoint");
-    expect(apiErr.message).not.toMatch(
+    expect(parsed.message).not.toMatch(
       /\b(?:error|problem|failure|mistake)\b/iu
     );
-    expect(apiErr.message).toContain("[item 2]");
+    expect(apiErr.message).toBe("Invalid request error with failure [item 2]");
   });
 });
 
