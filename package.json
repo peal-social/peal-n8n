@@ -40,6 +40,7 @@
     "build": "n8n-node build",
     "check": "oxfmt --check && oxlint && n8n-node lint",
     "dev": "n8n-node dev",
+    "e2e": "node e2e/n8n.mts",
     "fix": "oxlint --fix && oxfmt",
     "lint": "n8n-node lint",
     "lint:fix": "n8n-node lint --fix",
