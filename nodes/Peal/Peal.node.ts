@@ -4,12 +4,12 @@ import type {
   INodeType,
   INodeTypeDescription,
 } from "n8n-workflow";
-import {
-  NodeApiError,
-  NodeConnectionTypes,
-  NodeOperationError,
-} from "n8n-workflow";
+import { NodeConnectionTypes } from "n8n-workflow";
 
+import {
+  ALL_RESOURCE_PROPERTIES,
+  executePealRouter,
+} from "./actions/router.js";
 import {
   searchAdAccounts,
   searchChangeSheets,
@@ -24,87 +24,6 @@ import {
   getProfiles,
   getSocialAccounts,
 } from "./methods/load-options.js";
-import { toPealApiError, toPealOperationError } from "./transport/errors.js";
-import { asDataObject } from "./transport/parse.js";
-import { pealRequest } from "./transport/peal-api.js";
-
-const executeItem = async (
-  ctx: IExecuteFunctions,
-  itemIndex: number
-): Promise<INodeExecutionData[]> => {
-  try {
-    const resource = ctx.getNodeParameter("resource", itemIndex);
-    const operation = ctx.getNodeParameter("operation", itemIndex);
-
-    if (resource !== "workspace") {
-      throw toPealOperationError(
-        ctx.getNode(),
-        `Unsupported resource '${resource}'`,
-        "Select a supported Peal resource from the Resource dropdown",
-        itemIndex
-      );
-    }
-
-    const endpoint =
-      operation === "getCapabilities" ? "/v1/capabilities" : "/v1/usage";
-
-    const response = await pealRequest(ctx, {
-      itemIndex,
-      method: "GET",
-      path: endpoint,
-    });
-
-    return ctx.helpers.constructExecutionMetaData(
-      ctx.helpers.returnJsonArray(asDataObject(response)),
-      { itemData: { item: itemIndex } }
-    );
-  } catch (error) {
-    if (ctx.continueOnFail()) {
-      const message = error instanceof Error ? error.message : String(error);
-
-      return ctx.helpers.constructExecutionMetaData(
-        ctx.helpers.returnJsonArray({ error: message }),
-        { itemData: { item: itemIndex } }
-      );
-    }
-
-    if (error instanceof NodeOperationError) {
-      throw new NodeOperationError(ctx.getNode(), error, { itemIndex });
-    }
-
-    if (error instanceof NodeApiError) {
-      throw new NodeApiError(
-        ctx.getNode(),
-        { message: error.message },
-        {
-          description: error.description ?? undefined,
-          httpCode: error.httpCode ?? undefined,
-          itemIndex,
-          message: error.message,
-        }
-      );
-    }
-
-    throw toPealApiError(ctx.getNode(), error, itemIndex);
-  }
-};
-
-const runSequential = async (
-  ctx: IExecuteFunctions,
-  total: number,
-  index: number,
-  acc: INodeExecutionData[]
-): Promise<INodeExecutionData[]> => {
-  if (index >= total) {
-    return acc;
-  }
-
-  const chunk = await executeItem(ctx, index);
-
-  acc.push(...chunk);
-
-  return await runSequential(ctx, total, index + 1, acc);
-};
 
 export class Peal implements INodeType {
   description: INodeTypeDescription = {
@@ -164,41 +83,51 @@ export class Peal implements INodeType {
         name: "resource",
         type: "options",
         noDataExpression: true,
-        default: "workspace",
+        default: "post",
         options: [
+          {
+            name: "Ad",
+            value: "ad",
+          },
+          {
+            name: "Analytics",
+            value: "analytics",
+          },
+          {
+            name: "Connection",
+            value: "connection",
+          },
+          {
+            name: "Media",
+            value: "media",
+          },
+          {
+            name: "Post",
+            value: "post",
+          },
+          {
+            name: "Profile",
+            value: "profile",
+          },
+          {
+            name: "Queue",
+            value: "queue",
+          },
+          {
+            name: "Review",
+            value: "review",
+          },
+          {
+            name: "Webhook",
+            value: "webhook",
+          },
           {
             name: "Workspace",
             value: "workspace",
           },
         ],
       },
-      {
-        displayName: "Operation",
-        name: "operation",
-        type: "options",
-        noDataExpression: true,
-        default: "getUsage",
-        displayOptions: {
-          show: {
-            resource: ["workspace"],
-          },
-        },
-        options: [
-          {
-            action: "Get capabilities",
-            description:
-              "Retrieve live Peal platform versions and capabilities",
-            name: "Get Capabilities",
-            value: "getCapabilities",
-          },
-          {
-            action: "Get usage",
-            description: "Retrieve workspace usage summary and ID",
-            name: "Get Usage",
-            value: "getUsage",
-          },
-        ],
-      },
+      ...ALL_RESOURCE_PROPERTIES,
     ],
     subtitle: '={{$parameter["operation"] + ": " + $parameter["resource"]}}',
     usableAsTool: true,
@@ -223,9 +152,6 @@ export class Peal implements INodeType {
   };
 
   async execute(this: IExecuteFunctions): Promise<INodeExecutionData[][]> {
-    const items = this.getInputData();
-    const returnData = await runSequential(this, items.length, 0, []);
-
-    return [returnData];
+    return await executePealRouter(this);
   }
 }
