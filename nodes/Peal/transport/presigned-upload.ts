@@ -45,7 +45,7 @@ export const inferSupportedMimeType = (
   mimeType: string | undefined,
   fileName: string | undefined
 ): SupportedMediaMimeType | undefined => {
-  const normalized = asText(mimeType)?.toLowerCase();
+  const normalized = asText(mimeType)?.split(";")[0]?.trim().toLowerCase();
 
   if (normalized !== undefined) {
     const direct = SUPPORTED_MIME_MAP.get(normalized);

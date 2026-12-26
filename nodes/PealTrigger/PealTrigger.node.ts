@@ -230,7 +230,7 @@ export class PealTrigger implements INodeType {
             type: "string",
             default: "",
             description:
-              "Only trigger for events matching this Profile ID. Only applies to events that include profileId, such as post.partial, connection.*, and analytics.synced.",
+              "Only trigger when the event payload matches this Profile ID. Events without a profileId field (such as post.published) will be ignored while this filter is set.",
           },
           {
             displayName: "Social Account ID",
@@ -238,7 +238,7 @@ export class PealTrigger implements INodeType {
             type: "string",
             default: "",
             description:
-              "Only trigger for events matching this Social Account ID. Only applies to events that include socialAccountId, such as post.finished, social_account.*, and connection.*.",
+              "Only trigger when the event payload matches this Social Account ID. Events without a socialAccountId field (such as post.published) will be ignored while this filter is set.",
           },
           {
             displayName: "Timestamp Tolerance (Seconds)",
@@ -255,7 +255,8 @@ export class PealTrigger implements INodeType {
         ],
       },
     ],
-    subtitle: '={{$parameter["triggerOn"]}}',
+    subtitle:
+      '={{$parameter["triggerOn"] === "all" ? "All Events" : ($parameter["events"]?.length ? $parameter["events"].join(", ") : "Specific Events")}}',
     version: 1,
     webhooks: [
       {

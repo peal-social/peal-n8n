@@ -12,6 +12,7 @@ import {
   asNumber,
   asStringArray,
   asText,
+  asTextOrNumber,
   isRecord,
   readResourceLocatorValue,
   recordMapToList,
@@ -126,10 +127,10 @@ const adFields: INodeProperties[] = [
     ],
   },
   {
-    displayName: "Output Mode",
+    displayName: "Output",
     name: "outputMode",
     type: "options",
-    default: "raw",
+    default: "simplified",
     description: "Control which fields are returned for each record",
     displayOptions: {
       show: {
@@ -144,7 +145,7 @@ const adFields: INodeProperties[] = [
     ],
   },
   {
-    displayName: "Selected Fields",
+    displayName: "Fields",
     name: "selectedFields",
     type: "multiOptions",
     default: [],
@@ -446,6 +447,9 @@ const adFields: INodeProperties[] = [
         default: 0,
         description:
           "Current daily budget in the ad account's minor currency units",
+        typeOptions: {
+          minValue: 0,
+        },
       },
       {
         displayName: "Idempotency Key",
@@ -462,6 +466,9 @@ const adFields: INodeProperties[] = [
         default: 0,
         description:
           "Proposed daily budget in the ad account's minor currency units",
+        typeOptions: {
+          minValue: 0,
+        },
       },
     ],
     placeholder: "Add Field",
@@ -539,7 +546,7 @@ const executeGetAccountsAndProposals = async (
     asText(ctx.getNodeParameter("include", itemIndex, "both")) ?? "both";
 
   const outputMode = readOutputMode(
-    ctx.getNodeParameter("outputMode", itemIndex, "raw")
+    ctx.getNodeParameter("outputMode", itemIndex, "simplified")
   );
 
   const selectedFields =
@@ -647,17 +654,49 @@ const readRequiredProposalFields = (
     );
   }
 
+  const field = asText(ctx.getNodeParameter("field", itemIndex));
+  const rationale = asText(ctx.getNodeParameter("rationale", itemIndex));
+  const targetRef = asText(ctx.getNodeParameter("targetRef", itemIndex));
+
+  if (field === undefined) {
+    throw toPealOperationError(
+      ctx.getNode(),
+      "Field is required",
+      "Specify the ad field being modified (for example dailyBudget or status)",
+      itemIndex
+    );
+  }
+
+  if (rationale === undefined) {
+    throw toPealOperationError(
+      ctx.getNode(),
+      "Rationale is required",
+      "Explain why this ad change is proposed so a workspace owner can review it",
+      itemIndex
+    );
+  }
+
+  if (targetRef === undefined) {
+    throw toPealOperationError(
+      ctx.getNode(),
+      "Target Reference is required",
+      "Provide the target campaign, ad set, or ad identifier",
+      itemIndex
+    );
+  }
+
   return {
     adAccountId,
     currentValue:
-      asText(ctx.getNodeParameter("currentValue", itemIndex, "")) ?? "",
-    field: asText(ctx.getNodeParameter("field", itemIndex)) ?? "",
+      asTextOrNumber(ctx.getNodeParameter("currentValue", itemIndex, "")) ?? "",
+    field,
     kind: asText(ctx.getNodeParameter("kind", itemIndex)) ?? "updateBudget",
     network: asText(ctx.getNodeParameter("network", itemIndex)) ?? "meta",
     proposedValue:
-      asText(ctx.getNodeParameter("proposedValue", itemIndex, "")) ?? "",
-    rationale: asText(ctx.getNodeParameter("rationale", itemIndex)) ?? "",
-    targetRef: asText(ctx.getNodeParameter("targetRef", itemIndex)) ?? "",
+      asTextOrNumber(ctx.getNodeParameter("proposedValue", itemIndex, "")) ??
+      "",
+    rationale,
+    targetRef,
   };
 };
 
@@ -667,8 +706,9 @@ const executeProposeChangeSheet = async (
 ): Promise<IDataObject> => {
   const core = readRequiredProposalFields(ctx, itemIndex);
 
-  const currency =
-    asText(ctx.getNodeParameter("currency", itemIndex, "USD")) ?? "USD";
+  const currency = (
+    asText(ctx.getNodeParameter("currency", itemIndex, "USD")) ?? "USD"
+  ).toUpperCase();
 
   const additionalFields = readAdditionalFields(ctx, itemIndex);
 

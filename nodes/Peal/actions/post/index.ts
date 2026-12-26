@@ -30,6 +30,7 @@ import {
   pealRequest,
   pealView,
 } from "../../transport/peal-api.js";
+import { resolveIsoTimestamp } from "../../transport/time.js";
 import type { ResourceActionModule } from "../types.js";
 
 const MAX_TITLE_LENGTH = 200;
@@ -326,7 +327,6 @@ const postDescription: INodeProperties[] = [
         resource: ["post"],
       },
     },
-    required: true,
     typeOptions: {
       rows: 4,
     },
@@ -438,7 +438,6 @@ const postDescription: INodeProperties[] = [
       },
     },
     typeOptions: {
-      maxValue: 100,
       minValue: 1,
     },
   },
@@ -646,10 +645,11 @@ const postDescription: INodeProperties[] = [
         displayName: "Revision",
         name: "revision",
         type: "number",
-        default: 1,
-        description: "Expected post revision for optimistic concurrency checks",
+        default: 0,
+        description:
+          "Expected post revision for optimistic concurrency checks (0 for newly created posts)",
         typeOptions: {
-          minValue: 1,
+          minValue: 0,
         },
       },
     ],
@@ -747,12 +747,14 @@ const splitCommaList = (raw: string | undefined): string[] => {
     .filter((entry) => entry.length > 0);
 };
 
-const toIsoTimestamp = (
+const requireScheduledAt = (
   ctx: IExecuteFunctions,
-  raw: string | undefined,
+  timeZone: string,
   itemIndex: number
 ): string => {
-  if (raw === undefined) {
+  const raw = ctx.getNodeParameter("scheduledAt", itemIndex, "");
+
+  if (raw === undefined || raw === null || raw === "") {
     throw toPealOperationError(
       ctx.getNode(),
       "Scheduled At is required",
@@ -761,18 +763,18 @@ const toIsoTimestamp = (
     );
   }
 
-  const parsed = new Date(raw);
+  const resolved = resolveIsoTimestamp(raw, timeZone);
 
-  if (Number.isNaN(parsed.getTime())) {
+  if (resolved === undefined) {
     throw toPealOperationError(
       ctx.getNode(),
-      `Invalid Scheduled At value '${raw}'`,
+      "Invalid Scheduled At value",
       "Provide a valid ISO 8601 date and time",
       itemIndex
     );
   }
 
-  return parsed.toISOString();
+  return resolved;
 };
 
 const parsePlatformOptions = (
@@ -897,11 +899,12 @@ const buildPostParts = (
   const followUpEntries = asRecordArray(followUpsContainer?.item);
 
   for (const entry of followUpEntries) {
-    const followUpText = asText(entry.text);
+    const followUpText = asText(entry.text) ?? "";
+    const followUpMedia = splitCommaList(asText(entry.mediaIds));
 
-    if (followUpText !== undefined) {
+    if (followUpText.length > 0 || followUpMedia.length > 0) {
       parts.push({
-        mediaIds: splitCommaList(asText(entry.mediaIds)),
+        mediaIds: followUpMedia,
         text: followUpText,
       });
     }
@@ -1042,13 +1045,14 @@ const executeCreate = async (
     itemIndex
   );
 
+  const timeZone =
+    asText(ctx.getNodeParameter("timeZone", itemIndex, "")) ??
+    asText(ctx.getTimezone()) ??
+    "UTC";
+
   const scheduledAtForMode =
     publishMode === "schedule"
-      ? toIsoTimestamp(
-          ctx,
-          asText(ctx.getNodeParameter("scheduledAt", itemIndex, "")),
-          itemIndex
-        )
+      ? requireScheduledAt(ctx, timeZone, itemIndex)
       : undefined;
 
   const title = readTitle(ctx, additionalFields, itemIndex);
@@ -1096,11 +1100,6 @@ const executeCreate = async (
     publishMode === "now"
       ? new Date().toISOString()
       : (scheduledAtForMode ?? new Date().toISOString());
-
-  const timeZone =
-    asText(ctx.getNodeParameter("timeZone", itemIndex, "")) ??
-    asText(ctx.getTimezone()) ??
-    "UTC";
 
   const scheduleReceipt = await pealCommand(
     ctx,
@@ -1270,16 +1269,12 @@ const executeSchedule = async (
   const workspaceId = await discoverWorkspaceId(ctx, cache, itemIndex);
   const postId = readRequiredPostId(ctx, itemIndex);
 
-  const scheduledAt = toIsoTimestamp(
-    ctx,
-    asText(ctx.getNodeParameter("scheduledAt", itemIndex, "")),
-    itemIndex
-  );
-
   const timeZone =
     asText(ctx.getNodeParameter("timeZone", itemIndex, "")) ??
     asText(ctx.getTimezone()) ??
     "UTC";
+
+  const scheduledAt = requireScheduledAt(ctx, timeZone, itemIndex);
 
   const additionalFields = asDataObject(
     ctx.getNodeParameter("additionalFields", itemIndex, {})

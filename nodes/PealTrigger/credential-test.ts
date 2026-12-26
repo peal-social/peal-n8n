@@ -8,6 +8,28 @@ import { asText } from "../Peal/transport/parse.js";
 
 const BASE64_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/u;
 
+const decodeBase64Exact = (encoded: string): Buffer | undefined => {
+  const cleaned = encoded.replaceAll(/\s+/gu, "");
+
+  if (
+    cleaned.length === 0 ||
+    cleaned.length % 4 === 1 ||
+    !BASE64_PATTERN.test(cleaned)
+  ) {
+    return undefined;
+  }
+
+  const unpadded = cleaned.replace(/[=]+$/u, "");
+
+  if (unpadded.length % 4 === 1) {
+    return undefined;
+  }
+
+  const padded = unpadded.padEnd(Math.ceil(unpadded.length / 4) * 4, "=");
+
+  return Buffer.from(padded, "base64");
+};
+
 export const decodeWebhookSecret = (secret: string): Buffer => {
   const trimmed = secret.trim();
 
@@ -22,8 +44,10 @@ export const decodeWebhookSecret = (secret: string): Buffer => {
       return Buffer.alloc(0);
     }
 
-    if (BASE64_PATTERN.test(encoded) && encoded.length % 4 === 0) {
-      return Buffer.from(encoded, "base64");
+    const decoded = decodeBase64Exact(encoded);
+
+    if (decoded !== undefined && decoded.length > 0) {
+      return decoded;
     }
 
     return Buffer.from(trimmed, "utf-8");

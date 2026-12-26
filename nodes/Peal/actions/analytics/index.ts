@@ -227,7 +227,7 @@ const analyticsFields: INodeProperties[] = [
         default: 50,
         description: "Max number of results to return",
         typeOptions: {
-          maxValue: 100,
+          maxValue: 200,
           minValue: 1,
         },
       },
@@ -244,8 +244,8 @@ const analyticsFields: INodeProperties[] = [
         type: "string",
         default: "",
         description:
-          "Cursor token or ISO-8601 timestamp to fetch analytics updates after",
-        placeholder: "e.g. 2026-01-01T00:00:00Z",
+          "Non-negative integer sequence cursor from the previous delta response (use 0 to start from the beginning)",
+        placeholder: "e.g. 0",
       },
     ],
     placeholder: "Add Filter",
@@ -386,7 +386,7 @@ const executeGetDelta = async (
   const limit = asNumber(filters.limit);
 
   if (limit !== undefined) {
-    qs.limit = Math.max(1, Math.min(100, Math.trunc(limit)));
+    qs.limit = Math.max(1, Math.min(200, Math.trunc(limit)));
   }
 
   const response = await pealRequest(ctx, {
@@ -419,7 +419,7 @@ const executeGetWorkspaceSummary = async (
     );
 
     return {
-      organicPosts: recordMapToList(view?.organicPosts, "postId"),
+      organicPosts: recordMapToList(view?.organicPosts, "metricKey"),
       paidCampaigns: recordMapToList(view?.paidCampaigns, "campaignId"),
     };
   }
@@ -433,7 +433,7 @@ const executeGetWorkspaceSummary = async (
   );
 
   return {
-    organicPosts: recordMapToList(view?.organicPosts, "postId"),
+    organicPosts: recordMapToList(view?.organicPosts, "metricKey"),
   };
 };
 

@@ -298,7 +298,12 @@ describe("analytics resource", () => {
     expect(combinedNull).toStrictEqual({ organicPosts: [], paidCampaigns: [] });
     expect(combinedPopulated).toStrictEqual({
       organicPosts: [
-        { impressions: 500, platform: "linkedin", postId: "post_1" },
+        {
+          impressions: 500,
+          metricKey: "post_1",
+          platform: "linkedin",
+          postId: "post_1",
+        },
       ],
       paidCampaigns: [
         {
@@ -869,6 +874,7 @@ describe("workspace resource", () => {
         {
           clientId: "app_1",
           clientName: "Workflow App",
+          consentId: "app_1",
           scopes: ["workspace:publish"],
         },
       ],

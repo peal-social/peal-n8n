@@ -26,6 +26,7 @@ import {
   pealCommand,
   pealView,
 } from "../../transport/peal-api.js";
+import { resolveIsoTimestamp } from "../../transport/time.js";
 import type { ResourceActionModule } from "../types.js";
 
 const REVIEW_SIMPLIFIED_FIELDS = [
@@ -336,7 +337,9 @@ const executeCreateBatch = async (
     asText(ctx.getNodeParameter("postIds", itemIndex))
   );
 
-  const expiresAt = asText(ctx.getNodeParameter("expiresAt", itemIndex));
+  const rawExpiresAt = ctx.getNodeParameter("expiresAt", itemIndex);
+  const workflowTimeZone = asText(ctx.getTimezone()) ?? "UTC";
+  const expiresAt = resolveIsoTimestamp(rawExpiresAt, workflowTimeZone);
 
   if (title === undefined) {
     throw toPealOperationError(
