@@ -2,6 +2,10 @@
 
 All notable changes to `@peal-social/n8n-nodes-peal` are documented here.
 
+## 1.0.1
+
+- Updated the Peal brand mark (`icons/peal.svg` and `icons/peal.dark.svg`) used by the **Peal** node, **Peal Trigger** node, all three Peal credentials, and the README header to the current three-ribbon Peal logo.
+
 ## 1.0.0
 
 Rebuilt from the ground up for Peal v2 and n8n Verified Community Node review.

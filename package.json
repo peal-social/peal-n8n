@@ -1,6 +1,6 @@
 {
   "name": "@peal-social/n8n-nodes-peal",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Official Peal node for n8n. Schedule posts across 8 networks, upload media, track analytics, propose ad changes, and trigger workflows from webhooks.",
   "keywords": [
     "ai-agent-tool",
