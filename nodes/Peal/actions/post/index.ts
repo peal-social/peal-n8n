@@ -1088,6 +1088,15 @@ const executeCreate = async (
     asText(ctx.getTimezone()) ??
     "UTC";
 
+  if (publishMode !== "draft" && !isValidTimeZone(timeZone)) {
+    throw toPealOperationError(
+      ctx.getNode(),
+      "Invalid Time Zone value",
+      "Provide a valid IANA time zone in 'Time Zone' such as UTC or America/New_York",
+      itemIndex
+    );
+  }
+
   const scheduledAtForMode =
     publishMode === "schedule"
       ? requireScheduledAt(ctx, timeZone, itemIndex)

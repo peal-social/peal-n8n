@@ -18,6 +18,7 @@ import {
   unwrapData,
 } from "../../transport/parse.js";
 import { pealPaginateRest, pealRequest } from "../../transport/peal-api.js";
+import { isValidTimeZone } from "../../transport/time.js";
 import type { ResourceActionModule } from "../types.js";
 
 const PROFILE_SIMPLIFIED_FIELDS = [
@@ -365,6 +366,15 @@ const executeCreateProfile = async (
   const timeZone = asText(additional.timeZone);
 
   if (timeZone !== undefined) {
+    if (!isValidTimeZone(timeZone)) {
+      throw toPealOperationError(
+        ctx.getNode(),
+        "Invalid Time Zone value",
+        "Provide a valid IANA time zone in 'Time Zone' such as UTC or America/New_York",
+        itemIndex
+      );
+    }
+
     body.timeZone = timeZone;
   }
 
@@ -430,6 +440,15 @@ const executeUpsertProfile = async (
   const timeZone = asText(additional.timeZone);
 
   if (timeZone !== undefined) {
+    if (!isValidTimeZone(timeZone)) {
+      throw toPealOperationError(
+        ctx.getNode(),
+        "Invalid Time Zone value",
+        "Provide a valid IANA time zone in 'Time Zone' such as UTC or America/New_York",
+        itemIndex
+      );
+    }
+
     body.timeZone = timeZone;
   }
 

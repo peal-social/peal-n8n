@@ -18,6 +18,7 @@ import {
   pealCommand,
   pealView,
 } from "../../transport/peal-api.js";
+import { isValidTimeZone } from "../../transport/time.js";
 import type { ResourceActionModule } from "../types.js";
 
 const readConsistency = (
@@ -246,6 +247,15 @@ const executeConfigureSlots = async (
     asText(ctx.getNodeParameter("timeZone", itemIndex, "")) ??
     asText(ctx.getTimezone()) ??
     "UTC";
+
+  if (!isValidTimeZone(timeZone)) {
+    throw toPealOperationError(
+      ctx.getNode(),
+      "Invalid Time Zone value",
+      "Provide a valid IANA time zone in 'Time Zone' such as UTC or America/New_York",
+      itemIndex
+    );
+  }
 
   const rawSlots = asDataObject(ctx.getNodeParameter("slots", itemIndex, {}));
   const slots = parseQueueSlots(ctx, rawSlots, itemIndex);
