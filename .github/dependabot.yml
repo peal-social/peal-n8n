@@ -4,14 +4,15 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     ignore:
       # n8n's lint runs typescript-eslint, which takes TypeScript below 6.1.
       - dependency-name: typescript
         versions: [">=6.1.0"]
-      # n8n 3.0's release candidates (npm's `rc` tag): `latest` is still 0.x
-      # for the CLI and 2.x for n8n-workflow.
+      # Keep on stable major versions for @n8n/node-cli 1.x and n8n-workflow 2.x.
       - dependency-name: "@n8n/node-cli"
-        versions: [">=1.0.0"]
+        versions: [">=2.0.0"]
       - dependency-name: n8n-workflow
         versions: [">=3.0.0"]
     groups:
@@ -26,6 +27,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       actions:
         patterns: ["*"]
