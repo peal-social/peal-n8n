@@ -115,18 +115,169 @@ export const extractHttpStatus = (caught: unknown): number | undefined => {
   return undefined;
 };
 
-const parseDomainTag = (
-  body: Record<string, unknown>,
-  status: number | undefined
-): ParsedPealError | undefined => {
-  const tag = asText(body._tag);
+const DOMAIN_TAG_GUIDANCE = new Map<
+  string,
+  { description: string; message: string }
+>([
+  [
+    "AdBudgetChangeLimitExceeded",
+    {
+      description:
+        "Reduce the proposed budget change so it stays within the workspace spend guardrails",
+      message: "Proposed ad budget change exceeds workspace limits",
+    },
+  ],
+  [
+    "AdCampaignCreationLimitReached",
+    {
+      description:
+        "Wait for existing proposals to complete or adjust workspace campaign creation limits in Peal Settings",
+      message: "Workspace ad campaign creation limit reached",
+    },
+  ],
+  [
+    "EmptyPostParts",
+    {
+      description: "Add text or at least one media item to the post",
+      message: "Post must include at least one non-empty part",
+    },
+  ],
+  [
+    "EmptyPostTargets",
+    {
+      description: "Select at least one connected social account",
+      message: "Post must target at least one social account",
+    },
+  ],
+  [
+    "MediaFileMissing",
+    {
+      description:
+        "Confirm the media asset finished uploading and exists in this workspace",
+      message: "Referenced media asset was not found",
+    },
+  ],
+  [
+    "PostAlreadyExists",
+    {
+      description:
+        "Use a different Post ID or update the existing post instead of creating it again",
+      message: "A post with this ID already exists",
+    },
+  ],
+  [
+    "PostCannotSchedule",
+    {
+      description:
+        "Verify that the post is in a schedulable state and all targets pass validation",
+      message: "Post cannot be scheduled in its current state",
+    },
+  ],
+  [
+    "PostContentChanged",
+    {
+      description:
+        "Fetch the latest post revision before retrying with an updated revision number",
+      message: "Post changed since the provided revision",
+    },
+  ],
+  [
+    "PostNotEditable",
+    {
+      description:
+        "Published or locked posts cannot be edited; cancel or create a new post instead",
+      message: "Post cannot be edited in its current state",
+    },
+  ],
+  [
+    "PostNotFound",
+    {
+      description: "Verify the Post ID belongs to this workspace",
+      message: "Post was not found",
+    },
+  ],
+  [
+    "ProposalAlreadyExists",
+    {
+      description:
+        "Use a unique Proposal ID for each distinct ad change proposal",
+      message: "An ad change proposal with this ID already exists",
+    },
+  ],
+  [
+    "ReviewBatchAlreadyExists",
+    {
+      description: "Use a unique Review Batch ID for each review batch",
+      message: "A review batch with this ID already exists",
+    },
+  ],
+  [
+    "ReviewBatchClosed",
+    {
+      description:
+        "Create a new review batch if you need further client sign-off",
+      message: "Review batch is already closed",
+    },
+  ],
+  [
+    "ReviewBatchEmpty",
+    {
+      description: "Provide at least one valid Post ID for the review batch",
+      message: "Review batch must include at least one post",
+    },
+  ],
+  [
+    "ReviewBatchExpired",
+    {
+      description:
+        "Create a new review batch with a future expiration timestamp",
+      message: "Review batch has expired",
+    },
+  ],
+  [
+    "ReviewBatchNotFound",
+    {
+      description: "Verify the Review Batch ID belongs to this workspace",
+      message: "Review batch was not found",
+    },
+  ],
+  [
+    "XMonthlyCapExceeded",
+    {
+      description:
+        "Increase the monthly X spend cap in Peal Settings or remove X targets from this post",
+      message: "Workspace monthly X usage cap reached",
+    },
+  ],
+]);
 
-  if (tag === undefined) {
-    return undefined;
+const formatTagDetails = (
+  body: Record<string, unknown>
+): string | undefined => {
+  const details: string[] = [];
+
+  for (const [key, value] of Object.entries(body)) {
+    if (key === "_tag" || key === "reason") {
+      continue;
+    }
+
+    if (
+      typeof value === "string" ||
+      typeof value === "number" ||
+      typeof value === "boolean"
+    ) {
+      details.push(`${key}=${String(value)}`);
+    }
   }
 
-  const httpCode = status === undefined ? undefined : String(status);
+  return details.length > 0 ? details.join(", ") : undefined;
+};
 
+const parseSpecialDomainTag = (
+  tag: string,
+  body: Record<string, unknown>,
+  httpCode: string | undefined
+): ParsedPealError | undefined => {
   if (tag === "HumanSessionRequired") {
     const action = asText(body.action) ?? "complete this action";
 
@@ -182,17 +333,51 @@ const parseDomainTag = (
     };
   }
 
-  const reason = asText(body.reason);
+  return undefined;
+};
 
-  if (reason !== undefined) {
+const parseDomainTag = (
+  body: Record<string, unknown>,
+  status: number | undefined
+): ParsedPealError | undefined => {
+  const tag = asText(body._tag);
+
+  if (tag === undefined) {
+    return undefined;
+  }
+
+  const httpCode = status === undefined ? undefined : String(status);
+  const special = parseSpecialDomainTag(tag, body, httpCode);
+
+  if (special !== undefined) {
+    return special;
+  }
+
+  const reason = asText(body.reason);
+  const details = formatTagDetails(body);
+  const known = DOMAIN_TAG_GUIDANCE.get(tag);
+
+  if (known !== undefined) {
+    const extra = reason ?? details;
+
     return {
-      description: reason,
+      description:
+        extra === undefined
+          ? known.description
+          : `${known.description} (${extra})`,
       httpCode,
-      message: `Peal declined the request (${tag})`,
+      message: known.message,
     };
   }
 
-  return undefined;
+  return {
+    description:
+      reason ??
+      details ??
+      "Inspect the request parameters and current resource state in Peal before retrying",
+    httpCode,
+    message: `Peal declined the request (${tag})`,
+  };
 };
 
 const parseRestErrorBody = (

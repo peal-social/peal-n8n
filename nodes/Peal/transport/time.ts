@@ -138,6 +138,23 @@ const resolveWallClockInTimeZone = (
   }
 };
 
+export const isValidTimeZone = (timeZone: string): boolean => {
+  const tz = asText(timeZone);
+
+  if (tz === undefined) {
+    return false;
+  }
+
+  try {
+    return (
+      new Intl.DateTimeFormat("en-US", { timeZone: tz }).resolvedOptions()
+        .timeZone.length > 0
+    );
+  } catch {
+    return false;
+  }
+};
+
 /**
  * Converts a string, JS Date, or Luxon DateTime expression into a UTC ISO-8601 string.
  * Floating wall-clock timestamps from n8n's dateTime picker are interpreted in `timeZone`

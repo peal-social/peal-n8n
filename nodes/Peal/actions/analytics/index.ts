@@ -189,7 +189,7 @@ const analyticsOperations: INodeProperties = {
     {
       action: "Get analytics delta",
       description:
-        "Retrieve incremental organic and paid analytics updates since a cursor or timestamp",
+        "Retrieve incremental organic and paid analytics updates since a sequence cursor",
       name: "Get Delta",
       value: "getDelta",
     },
@@ -612,6 +612,15 @@ const executeGetDelta = async (
   const since = asTextOrNumber(filters.since);
 
   if (since !== undefined) {
+    if (!/^\d+$/u.test(since)) {
+      throw toPealOperationError(
+        ctx.getNode(),
+        "Invalid 'Since' cursor value",
+        "Provide a non-negative integer sequence cursor (for example '0' or the previous 'nextCursor'), not a timestamp",
+        itemIndex
+      );
+    }
+
     qs.since = since;
   }
 

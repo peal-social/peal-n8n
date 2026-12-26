@@ -21,8 +21,8 @@ import {
 } from "../../transport/parse.js";
 import type { PealExecutionCache } from "../../transport/peal-api.js";
 import {
+  deriveOpaqueId,
   discoverWorkspaceId,
-  generateOpaqueId,
   pealCommand,
   pealView,
 } from "../../transport/peal-api.js";
@@ -368,8 +368,10 @@ const executeCreateBatch = async (
     ctx.getNodeParameter("additionalFields", itemIndex, {})
   );
 
+  const commandId = asText(additional.commandId);
+
   const reviewBatchId =
-    asText(additional.reviewBatchId) ?? generateOpaqueId("rev");
+    asText(additional.reviewBatchId) ?? deriveOpaqueId("rev", commandId, "rev");
 
   const workspaceId = await discoverWorkspaceId(ctx, cache, itemIndex);
 
@@ -384,7 +386,7 @@ const executeCreateBatch = async (
       workspaceId,
     },
     {
-      commandId: asText(additional.commandId),
+      commandId,
       consistency: readConsistency(asText(additional.consistency)),
       itemIndex,
     }

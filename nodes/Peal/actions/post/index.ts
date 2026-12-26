@@ -25,13 +25,14 @@ import {
 } from "../../transport/parse.js";
 import type { PealExecutionCache } from "../../transport/peal-api.js";
 import {
+  deriveOpaqueId,
   discoverWorkspaceId,
   generateOpaqueId,
   pealCommand,
   pealRequest,
   pealView,
 } from "../../transport/peal-api.js";
-import { resolveIsoTimestamp } from "../../transport/time.js";
+import { isValidTimeZone, resolveIsoTimestamp } from "../../transport/time.js";
 import type { ResourceActionModule } from "../types.js";
 
 const MAX_TITLE_LENGTH = 200;
@@ -790,6 +791,15 @@ const requireScheduledAt = (
     );
   }
 
+  if (!isValidTimeZone(timeZone)) {
+    throw toPealOperationError(
+      ctx.getNode(),
+      "Invalid Time Zone value",
+      "Provide a valid IANA time zone in 'Time Zone' such as UTC or America/New_York",
+      itemIndex
+    );
+  }
+
   const resolved = resolveIsoTimestamp(raw, timeZone);
 
   if (resolved === undefined) {
@@ -984,15 +994,16 @@ const buildTargets = (
   socialAccountIds: readonly string[],
   platformByAccount: ReadonlyMap<string, string>,
   firstComment: string | undefined,
-  platformOptions: IDataObject | undefined
+  platformOptions: IDataObject | undefined,
+  commandId: string | undefined
 ): IDataObject[] =>
-  socialAccountIds.map((socialAccountId) => {
+  socialAccountIds.map((socialAccountId, index) => {
     const platform = platformByAccount.get(socialAccountId) ?? "";
 
     const target: IDataObject = {
       platform,
       socialAccountId,
-      targetId: generateOpaqueId("tgt"),
+      targetId: deriveOpaqueId("tgt", commandId, `${index}:${socialAccountId}`),
     };
 
     if (firstComment !== undefined) {
@@ -1082,19 +1093,22 @@ const executeCreate = async (
       ? requireScheduledAt(ctx, timeZone, itemIndex)
       : undefined;
 
+  const commandId = asText(additionalFields.commandId);
   const title = readTitle(ctx, additionalFields, itemIndex);
-  const postId = generateOpaqueId("post");
+  const postId = deriveOpaqueId("post", commandId, "post");
 
   const input: IDataObject = {
     idempotencyKey:
-      asText(additionalFields.idempotencyKey) ?? generateOpaqueId("idem"),
+      asText(additionalFields.idempotencyKey) ??
+      deriveOpaqueId("idem", commandId, "idem"),
     parts: buildPostParts(text, additionalFields),
     postId,
     targets: buildTargets(
       socialAccountIds,
       platformByAccount,
       asText(additionalFields.firstComment),
-      platformOptions
+      platformOptions,
+      commandId
     ),
     workspaceId,
   };
@@ -1106,7 +1120,7 @@ const executeCreate = async (
   const consistency = readConsistency(additionalFields);
 
   const createReceipt = await pealCommand(ctx, "CreatePost", input, {
-    commandId: asText(additionalFields.commandId),
+    commandId,
     consistency,
     itemIndex,
   });
@@ -1128,6 +1142,11 @@ const executeCreate = async (
       ? new Date().toISOString()
       : (scheduledAtForMode ?? new Date().toISOString());
 
+  const scheduleCommandId =
+    publishMode === "schedule" && commandId !== undefined
+      ? `${commandId}:schedule`
+      : undefined;
+
   const scheduleReceipt = await pealCommand(
     ctx,
     "SchedulePost",
@@ -1138,6 +1157,7 @@ const executeCreate = async (
       workspaceId,
     },
     {
+      commandId: scheduleCommandId,
       consistency,
       itemIndex,
     }
@@ -1368,6 +1388,7 @@ const executeUpdate = async (
     itemIndex
   );
 
+  const commandId = asText(additionalFields.commandId);
   const title = readTitle(ctx, additionalFields, itemIndex);
 
   const input: IDataObject = {
@@ -1377,17 +1398,18 @@ const executeUpdate = async (
       socialAccountIds,
       platformByAccount,
       asText(additionalFields.firstComment),
-      platformOptions
+      platformOptions,
+      commandId
     ),
     workspaceId,
   };
 
-  if (title !== undefined) {
-    input.title = title;
+  if ("title" in additionalFields) {
+    input.title = title ?? "";
   }
 
   const receipt = await pealCommand(ctx, "UpdatePost", input, {
-    commandId: asText(additionalFields.commandId),
+    commandId,
     consistency: readConsistency(additionalFields),
     itemIndex,
   });

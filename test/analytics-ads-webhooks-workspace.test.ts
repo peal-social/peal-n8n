@@ -154,7 +154,7 @@ describe("analytics resource", () => {
           connectionId: "conn_9",
           limit: 40,
           profileId: "prof_9",
-          since: "2026-01-01T00:00:00Z",
+          since: "120",
         },
       },
     });
@@ -167,7 +167,7 @@ describe("analytics resource", () => {
       connectionId: "conn_9",
       limit: 40,
       profileId: "prof_9",
-      since: "2026-01-01T00:00:00Z",
+      since: "120",
     });
     expect(result).toStrictEqual({
       cursor: "cur_1",
