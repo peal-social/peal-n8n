@@ -683,7 +683,44 @@ const postDescription: INodeProperties[] = [
     },
     placeholder: "Add Field",
     options: [
-      FOLLOW_UPS_FIELD,
+      {
+        displayName: "Follow-Ups",
+        name: "followUps",
+        type: "fixedCollection",
+        default: {},
+        description:
+          "Additional thread parts to validate after the primary part",
+        placeholder: "Add Follow-Up",
+        typeOptions: {
+          multipleValues: true,
+        },
+        options: [
+          {
+            displayName: "Follow-Up",
+            name: "item",
+            values: [
+              {
+                displayName: "Media Metadata",
+                name: "mediaMeta",
+                type: "json",
+                default: "[]",
+                description:
+                  "Optional JSON array of media metadata objects for this follow-up part",
+              },
+              {
+                displayName: "Text",
+                name: "text",
+                type: "string",
+                default: "",
+                description: "Text body for this follow-up part",
+                typeOptions: {
+                  rows: 3,
+                },
+              },
+            ],
+          },
+        ],
+      },
       {
         displayName: "Media Metadata",
         name: "mediaMeta",
@@ -1419,10 +1456,23 @@ const executeValidate = async (
     : undefined;
 
   for (const entry of asRecordArray(followUpsContainer?.item)) {
-    const followUpText = asText(entry.text);
+    const entryObj = asDataObject(entry);
+    const followUpText = asText(entryObj.text) ?? "";
 
-    if (followUpText !== undefined) {
-      parts.push({ text: followUpText });
+    const followUpMedia = parseMediaMetaArray(
+      ctx,
+      entryObj.mediaMeta,
+      itemIndex
+    );
+
+    if (followUpText.length > 0 || followUpMedia.length > 0) {
+      const part: IDataObject = { text: followUpText };
+
+      if (followUpMedia.length > 0) {
+        part.media = followUpMedia;
+      }
+
+      parts.push(part);
     }
   }
 

@@ -38,14 +38,15 @@ Best for server-to-server workflows and scheduled automations.
 
 ### 2. Peal OAuth2 API (`pealOAuth2Api`)
 
-Supports Peal's OAuth 2.1 authorization server (`/.well-known/oauth-authorization-server`) with S256 PKCE and refresh tokens (`offline_access`).
+Supports Peal's OAuth 2.1 authorization server (`/.well-known/oauth-authorization-server`) with S256 PKCE.
 
 1. Copy the **OAuth Redirect URL** from n8n's **Peal OAuth2 API** credential dialog.
 2. In Peal, open **Settings → OAuth** and register an OAuth app with that exact redirect URL.
+   _(OAuth apps created in Peal **Settings → OAuth** are granted `workspace:read` and `workspace:write`, matching the credential's default scopes so connection succeeds out of the box.)_
 3. Choose **Client Type** in n8n:
    - **Confidential (HTTPS Redirect)** for hosted n8n instances (`https://...`), pasting both **Client ID** and **Client Secret**.
    - **Public / Localhost (PKCE Only)** for local loopback redirect URLs (`http://localhost:5678/...`), where Peal issues a public client with no client secret.
-4. If your Peal OAuth app only enables a subset of scopes, toggle **Use Custom Scopes** and list the exact granted scopes (include `offline_access` for refresh tokens and at least one Peal API scope).
+4. If your OAuth app was registered via Peal's enterprise OAuth API or Dynamic Client Registration (`POST /api/auth/oauth2/register`) with additional scopes such as `offline_access`, `workspace:publish`, `ads:read`, or `ads:propose`, toggle **Use Custom Scopes** and enter the exact space-separated scopes allowed by that client.
 5. Click **Connect my account** and select the single Peal workspace to bind to the grant.
 
 ### 3. Peal Webhook API (`pealWebhookApi`)

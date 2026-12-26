@@ -5,8 +5,7 @@ import type {
   INodeProperties,
 } from "n8n-workflow";
 
-const DEFAULT_SCOPES =
-  "openid profile email offline_access workspace:read workspace:write workspace:publish ads:read ads:propose";
+const DEFAULT_SCOPES = "openid profile email workspace:read workspace:write";
 
 export class PealOAuth2Api implements ICredentialType {
   name = "pealOAuth2Api";
@@ -78,7 +77,7 @@ export class PealOAuth2Api implements ICredentialType {
     {
       default: false,
       description:
-        "Whether to override the default OAuth 2.1 scopes to match a restricted Peal OAuth app",
+        "Whether to override the default scopes granted by Peal Settings → OAuth Apps (workspace:read and workspace:write) when using an OAuth app registered with additional scopes",
       displayName: "Use Custom Scopes",
       name: "customScopes",
       type: "boolean",
@@ -86,7 +85,7 @@ export class PealOAuth2Api implements ICredentialType {
     {
       default: DEFAULT_SCOPES,
       description:
-        "Space-separated scopes granted to your Peal OAuth app. Include offline_access for refresh tokens and at least one API scope",
+        "Space-separated scopes allowed by your registered Peal OAuth app (for example add offline_access, workspace:publish, ads:read, or ads:propose if enabled on the client)",
       displayName: "Scopes",
       displayOptions: {
         show: {
