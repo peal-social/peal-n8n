@@ -1,6 +1,5 @@
 import type {
   IExecuteFunctions,
-  IHttpRequestOptions,
   INodeExecutionData,
   INodeType,
   INodeTypeDescription,
@@ -12,16 +11,25 @@ import {
 } from "n8n-workflow";
 
 import {
-  asDataObject,
-  asJsonObject,
-  asText,
-  normalizeServer,
-} from "./transport/parse.js";
+  searchAdAccounts,
+  searchChangeSheets,
+  searchConnections,
+  searchPosts,
+  searchProfiles,
+  searchReviewBatches,
+  searchWebhookEndpoints,
+} from "./methods/list-search.js";
+import {
+  getAdAccounts,
+  getProfiles,
+  getSocialAccounts,
+} from "./methods/load-options.js";
+import { toPealApiError, toPealOperationError } from "./transport/errors.js";
+import { asDataObject } from "./transport/parse.js";
+import { pealRequest } from "./transport/peal-api.js";
 
 const executeItem = async (
   ctx: IExecuteFunctions,
-  credentialName: "pealApi" | "pealOAuth2Api",
-  baseUrl: string,
   itemIndex: number
 ): Promise<INodeExecutionData[]> => {
   try {
@@ -29,31 +37,22 @@ const executeItem = async (
     const operation = ctx.getNodeParameter("operation", itemIndex);
 
     if (resource !== "workspace") {
-      throw new NodeOperationError(
+      throw toPealOperationError(
         ctx.getNode(),
         `Unsupported resource '${resource}'`,
-        { itemIndex }
+        "Select a supported Peal resource from the Resource dropdown",
+        itemIndex
       );
     }
 
     const endpoint =
       operation === "getCapabilities" ? "/v1/capabilities" : "/v1/usage";
 
-    const requestOptions: IHttpRequestOptions = {
-      headers: {
-        Accept: "application/json",
-      },
-      json: true,
+    const response = await pealRequest(ctx, {
+      itemIndex,
       method: "GET",
-      url: `${baseUrl}${endpoint}`,
-    };
-
-    const response: unknown =
-      await ctx.helpers.httpRequestWithAuthentication.call(
-        ctx,
-        credentialName,
-        requestOptions
-      );
+      path: endpoint,
+    });
 
     return ctx.helpers.constructExecutionMetaData(
       ctx.helpers.returnJsonArray(asDataObject(response)),
@@ -73,14 +72,25 @@ const executeItem = async (
       throw new NodeOperationError(ctx.getNode(), error, { itemIndex });
     }
 
-    throw new NodeApiError(ctx.getNode(), asJsonObject(error), { itemIndex });
+    if (error instanceof NodeApiError) {
+      throw new NodeApiError(
+        ctx.getNode(),
+        { message: error.message },
+        {
+          description: error.description ?? undefined,
+          httpCode: error.httpCode ?? undefined,
+          itemIndex,
+          message: error.message,
+        }
+      );
+    }
+
+    throw toPealApiError(ctx.getNode(), error, itemIndex);
   }
 };
 
 const runSequential = async (
   ctx: IExecuteFunctions,
-  credentialName: "pealApi" | "pealOAuth2Api",
-  baseUrl: string,
   total: number,
   index: number,
   acc: INodeExecutionData[]
@@ -89,18 +99,11 @@ const runSequential = async (
     return acc;
   }
 
-  const chunk = await executeItem(ctx, credentialName, baseUrl, index);
+  const chunk = await executeItem(ctx, index);
 
   acc.push(...chunk);
 
-  return await runSequential(
-    ctx,
-    credentialName,
-    baseUrl,
-    total,
-    index + 1,
-    acc
-  );
+  return await runSequential(ctx, total, index + 1, acc);
 };
 
 export class Peal implements INodeType {
@@ -202,24 +205,26 @@ export class Peal implements INodeType {
     version: 1,
   };
 
+  methods = {
+    listSearch: {
+      searchAdAccounts,
+      searchChangeSheets,
+      searchConnections,
+      searchPosts,
+      searchProfiles,
+      searchReviewBatches,
+      searchWebhookEndpoints,
+    },
+    loadOptions: {
+      getAdAccounts,
+      getProfiles,
+      getSocialAccounts,
+    },
+  };
+
   async execute(this: IExecuteFunctions): Promise<INodeExecutionData[][]> {
     const items = this.getInputData();
-    const authType = asText(this.getNodeParameter("authentication", 0));
-
-    const credentialName =
-      authType === "pealOAuth2Api" ? "pealOAuth2Api" : "pealApi";
-
-    const credentials = await this.getCredentials(credentialName);
-    const baseUrl = normalizeServer(credentials.server);
-
-    const returnData = await runSequential(
-      this,
-      credentialName,
-      baseUrl,
-      items.length,
-      0,
-      []
-    );
+    const returnData = await runSequential(this, items.length, 0, []);
 
     return [returnData];
   }

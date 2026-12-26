@@ -1,0 +1,315 @@
+import type { INode } from "n8n-workflow";
+import { NodeApiError, NodeOperationError } from "n8n-workflow";
+
+import { asJsonObject, asNumber, asText, isRecord } from "./parse.js";
+
+export interface ParsedPealError {
+  description: string;
+  httpCode?: string;
+  message: string;
+}
+
+const FORBIDDEN_COPY_REPLACEMENTS: readonly [RegExp, string][] = [
+  [/\berrors?\b/giu, "rejection"],
+  [/\bproblems?\b/giu, "issue"],
+  [/\bfailures?\b/giu, "rejection"],
+  [/\bmistakes?\b/giu, "mismatch"],
+];
+
+export const sanitizeCopy = (text: string): string => {
+  let result = text.trim();
+
+  for (const [pattern, replacement] of FORBIDDEN_COPY_REPLACEMENTS) {
+    result = result.replace(pattern, replacement);
+  }
+
+  return result;
+};
+
+const extractResponseBody = (
+  caught: unknown
+): Record<string, unknown> | undefined => {
+  if (!isRecord(caught)) {
+    return undefined;
+  }
+
+  if (isRecord(caught.response) && isRecord(caught.response.body)) {
+    return caught.response.body;
+  }
+
+  if (isRecord(caught.response) && isRecord(caught.response.data)) {
+    return caught.response.data;
+  }
+
+  if (isRecord(caught.cause) && isRecord(caught.cause.response)) {
+    const nested = caught.cause.response;
+
+    if (isRecord(nested.data)) {
+      return nested.data;
+    }
+
+    if (isRecord(nested.body)) {
+      return nested.body;
+    }
+  }
+
+  if (isRecord(caught.error)) {
+    return caught;
+  }
+
+  if (typeof caught._tag === "string") {
+    return caught;
+  }
+
+  return undefined;
+};
+
+export const extractHttpStatus = (caught: unknown): number | undefined => {
+  if (!isRecord(caught)) {
+    return undefined;
+  }
+
+  const direct =
+    asNumber(caught.httpCode) ??
+    asNumber(caught.statusCode) ??
+    asNumber(caught.status);
+
+  if (direct !== undefined) {
+    return direct;
+  }
+
+  if (isRecord(caught.response)) {
+    return (
+      asNumber(caught.response.status) ?? asNumber(caught.response.statusCode)
+    );
+  }
+
+  if (isRecord(caught.cause)) {
+    return extractHttpStatus(caught.cause);
+  }
+
+  return undefined;
+};
+
+const parseDomainTag = (
+  body: Record<string, unknown>,
+  status: number | undefined
+): ParsedPealError | undefined => {
+  const tag = asText(body._tag);
+
+  if (tag === undefined) {
+    return undefined;
+  }
+
+  const httpCode = status === undefined ? undefined : String(status);
+
+  if (tag === "HumanSessionRequired") {
+    const action = asText(body.action) ?? "complete this action";
+
+    return {
+      description:
+        "Peal blocks API keys and OAuth tokens from performing this action. Sign in to the Peal web app as a workspace owner to run it",
+      httpCode: httpCode ?? "403",
+      message: `Human browser session required to ${sanitizeCopy(action)}`,
+    };
+  }
+
+  if (tag === "PostOptionNotSent") {
+    const option = asText(body.option) ?? "option";
+    const platform = asText(body.platform) ?? "target platform";
+
+    const reason =
+      asText(body.reason) ?? "Unsupported option for this platform";
+
+    return {
+      description: sanitizeCopy(reason),
+      httpCode: httpCode ?? "400",
+      message: `Platform '${platform}' rejected option '${option}'`,
+    };
+  }
+
+  if (tag === "CommandIdReused") {
+    return {
+      description:
+        "Use a unique Command ID for each distinct request or retry with the exact original payload",
+      httpCode: httpCode ?? "409",
+      message: "Command ID was already used with different input",
+    };
+  }
+
+  if (tag === "NotSignedIn") {
+    return {
+      description:
+        "Check that your Peal API key or OAuth2 token is active and has not been revoked",
+      httpCode: httpCode ?? "401",
+      message: "Peal rejected the credential",
+    };
+  }
+
+  if (tag === "Forbidden") {
+    const reason =
+      asText(body.reason) ??
+      "Verify that your workspace role and API key or OAuth scopes include permission for this operation";
+
+    return {
+      description: sanitizeCopy(reason),
+      httpCode: httpCode ?? "403",
+      message: "Insufficient workspace permissions or scope",
+    };
+  }
+
+  const reason = asText(body.reason);
+
+  if (reason !== undefined) {
+    return {
+      description: sanitizeCopy(reason),
+      httpCode,
+      message: `Peal declined the request (${tag})`,
+    };
+  }
+
+  return undefined;
+};
+
+const parseRestErrorBody = (
+  body: Record<string, unknown>,
+  status: number | undefined
+): ParsedPealError | undefined => {
+  if (!isRecord(body.error)) {
+    return undefined;
+  }
+
+  const code = asText(body.error.code);
+  const rawMessage = asText(body.error.message);
+  const rawHint = asText(body.error.hint);
+  const httpCode = status === undefined ? undefined : String(status);
+
+  if (code === "HUMAN_SESSION_REQUIRED") {
+    return {
+      description:
+        "Peal blocks API keys and OAuth tokens from performing this action. Sign in to the Peal web app to run it",
+      httpCode: httpCode ?? "403",
+      message: sanitizeCopy(
+        rawMessage ?? "Human browser session required for this action"
+      ),
+    };
+  }
+
+  if (code === "FORBIDDEN_SCOPE") {
+    return {
+      description: sanitizeCopy(
+        rawHint ??
+          "Update your API key or OAuth2 scopes in Peal Settings to grant access to this operation"
+      ),
+      httpCode: httpCode ?? "403",
+      message: sanitizeCopy(
+        rawMessage ?? "Credential lacks the required Peal scope"
+      ),
+    };
+  }
+
+  if (rawMessage !== undefined) {
+    return {
+      description: sanitizeCopy(
+        rawHint ??
+          (code === undefined
+            ? "Check the request parameters and try again"
+            : `Peal returned status code ${code}`)
+      ),
+      httpCode,
+      message: sanitizeCopy(rawMessage),
+    };
+  }
+
+  return undefined;
+};
+
+export const parsePealError = (caught: unknown): ParsedPealError => {
+  const status = extractHttpStatus(caught);
+  const body = extractResponseBody(caught);
+
+  if (body !== undefined) {
+    const restParsed = parseRestErrorBody(body, status);
+
+    if (restParsed !== undefined) {
+      return restParsed;
+    }
+
+    const domainParsed = parseDomainTag(body, status);
+
+    if (domainParsed !== undefined) {
+      return domainParsed;
+    }
+  }
+
+  const httpCode = status === undefined ? undefined : String(status);
+
+  if (status === 401) {
+    return {
+      description:
+        "Verify that your Peal API key or OAuth2 connection is active and valid for this API Base URL",
+      httpCode: "401",
+      message: "Peal rejected the credential",
+    };
+  }
+
+  if (status === 403) {
+    return {
+      description:
+        "Check that the credential includes the required Peal scope and workspace role",
+      httpCode: "403",
+      message: "Permission denied by Peal",
+    };
+  }
+
+  if (status === 429) {
+    return {
+      description:
+        "Wait briefly and retry once active concurrent requests settle",
+      httpCode: "429",
+      message: "Peal concurrency limit reached",
+    };
+  }
+
+  const fallback =
+    caught instanceof Error ? caught.message : "Peal request did not succeed";
+
+  return {
+    description:
+      httpCode === undefined
+        ? "Check your Peal API Base URL and input parameters"
+        : `Peal responded with HTTP ${httpCode}`,
+    httpCode,
+    message: sanitizeCopy(fallback),
+  };
+};
+
+export const toPealApiError = (
+  node: INode,
+  caught: unknown,
+  itemIndex?: number
+): NodeApiError => {
+  const parsed = parsePealError(caught);
+  const suffix = itemIndex === undefined ? "" : ` [item ${itemIndex}]`;
+
+  return new NodeApiError(node, asJsonObject(caught), {
+    description: parsed.description,
+    httpCode: parsed.httpCode,
+    itemIndex,
+    message: `${parsed.message}${suffix}`,
+  });
+};
+
+export const toPealOperationError = (
+  node: INode,
+  message: string,
+  description: string,
+  itemIndex?: number
+): NodeOperationError => {
+  const suffix = itemIndex === undefined ? "" : ` [item ${itemIndex}]`;
+
+  return new NodeOperationError(node, `${sanitizeCopy(message)}${suffix}`, {
+    description: sanitizeCopy(description),
+    itemIndex,
+  });
+};
