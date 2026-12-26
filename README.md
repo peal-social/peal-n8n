@@ -185,6 +185,7 @@ The **Peal** action node can be attached directly to an n8n **AI Agent** node as
 
 See [CHANGELOG.md](https://github.com/peal-social/peal-n8n/blob/main/CHANGELOG.md) for full release notes.
 
+- **1.0.1**: Updated the Peal brand mark across both nodes, all credentials, and the README.
 - **1.0.0**: Rebuilt for Peal v2 (`https://api.peal.social`), OAuth 2.1 with PKCE, 10 resources (46 operations), presigned single and multipart media uploads, AI Agent tool output modes, and Standard Webhooks verification across all 23 event types.
 - **0.3.5**: Final Peal v1 release.
 
