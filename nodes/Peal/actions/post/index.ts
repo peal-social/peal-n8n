@@ -11,6 +11,7 @@ import {
   readOutputMode,
 } from "../../transport/output.js";
 import {
+  asBoolean,
   asDataObject,
   asNumber,
   asRecordArray,
@@ -773,17 +774,6 @@ const readRequiredPostId = (
   return postId;
 };
 
-const splitCommaList = (raw: string | undefined): string[] => {
-  if (raw === undefined) {
-    return [];
-  }
-
-  return raw
-    .split(",")
-    .map((entry) => entry.trim())
-    .filter((entry) => entry.length > 0);
-};
-
 const requireScheduledAt = (
   ctx: IExecuteFunctions,
   timeZone: string,
@@ -937,7 +927,7 @@ const buildPostParts = (
 
   for (const entry of followUpEntries) {
     const followUpText = asText(entry.text) ?? "";
-    const followUpMedia = splitCommaList(asText(entry.mediaIds));
+    const followUpMedia = asStringArray(entry.mediaIds);
 
     if (followUpText.length > 0 || followUpMedia.length > 0) {
       parts.push({
@@ -1211,7 +1201,8 @@ const executeGetMany = async (
 ): Promise<IDataObject[]> => {
   const workspaceId = await discoverWorkspaceId(ctx, cache, itemIndex);
 
-  const returnAll = ctx.getNodeParameter("returnAll", itemIndex, false);
+  const returnAll =
+    asBoolean(ctx.getNodeParameter("returnAll", itemIndex, false)) ?? false;
 
   const limit = asNumber(ctx.getNodeParameter("limit", itemIndex, 50)) ?? 50;
 

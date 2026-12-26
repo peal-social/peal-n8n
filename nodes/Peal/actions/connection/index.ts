@@ -50,17 +50,6 @@ const CONNECTION_SIMPLIFIED_FIELDS = [
   "paused",
 ] as const;
 
-const splitCommaList = (raw: string | undefined): string[] => {
-  if (raw === undefined) {
-    return [];
-  }
-
-  return raw
-    .split(",")
-    .map((entry) => entry.trim())
-    .filter((entry) => entry.length > 0);
-};
-
 const connectionOperations: INodeProperties = {
   displayName: "Operation",
   name: "operation",
@@ -174,7 +163,7 @@ const connectBlueskyFields: INodeProperties[] = [
         name: "serviceUrl",
         type: "string",
         default: "",
-        placeholder: "https://bsky.social",
+        placeholder: "e.g. https://bsky.social",
         description: "Custom AT Protocol PDS service URL",
       },
     ],
@@ -235,7 +224,7 @@ const createConnectSessionFields: INodeProperties[] = [
     type: "string",
     required: true,
     default: "",
-    placeholder: "https://app.example.com/callback",
+    placeholder: "e.g. https://app.example.com/callback",
     description: "URL to redirect the customer to after authorization",
     displayOptions: {
       show: {
@@ -630,7 +619,7 @@ const executeCreateConnectSession = async (
     body.headless = headless;
   }
 
-  const scopes = splitCommaList(asText(additional.scopes));
+  const scopes = asStringArray(additional.scopes);
 
   if (scopes.length > 0) {
     body.scopes = scopes;
@@ -666,8 +655,8 @@ const executeFinalizeConnectSession = async (
 ): Promise<IDataObject> => {
   const sessionId = asText(ctx.getNodeParameter("sessionId", itemIndex));
 
-  const selectedAccountIds = splitCommaList(
-    asText(ctx.getNodeParameter("selectedAccountIds", itemIndex))
+  const selectedAccountIds = asStringArray(
+    ctx.getNodeParameter("selectedAccountIds", itemIndex)
   );
 
   if (sessionId === undefined) {

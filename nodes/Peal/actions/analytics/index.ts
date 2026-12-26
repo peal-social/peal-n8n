@@ -13,6 +13,7 @@ import {
   asNumber,
   asStringArray,
   asText,
+  asTextOrNumber,
   isRecord,
   recordMapToList,
   unwrapData,
@@ -607,7 +608,12 @@ const executeGetDelta = async (
   addOptionalTextParam(qs, "adAccountId", filters.adAccountId);
   addOptionalTextParam(qs, "connectionId", filters.connectionId);
   addOptionalTextParam(qs, "profileId", filters.profileId);
-  addOptionalTextParam(qs, "since", filters.since);
+
+  const since = asTextOrNumber(filters.since);
+
+  if (since !== undefined) {
+    qs.since = since;
+  }
 
   const limit = asNumber(filters.limit);
 

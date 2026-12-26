@@ -50,17 +50,6 @@ const readConsistency = (
   return undefined;
 };
 
-const splitCommaList = (raw: string | undefined): string[] => {
-  if (raw === undefined) {
-    return [];
-  }
-
-  return raw
-    .split(",")
-    .map((entry) => entry.trim())
-    .filter((entry) => entry.length > 0);
-};
-
 const reviewOperations: INodeProperties = {
   displayName: "Operation",
   name: "operation",
@@ -333,9 +322,7 @@ const executeCreateBatch = async (
 ): Promise<IDataObject> => {
   const title = asText(ctx.getNodeParameter("title", itemIndex));
 
-  const postIds = splitCommaList(
-    asText(ctx.getNodeParameter("postIds", itemIndex))
-  );
+  const postIds = asStringArray(ctx.getNodeParameter("postIds", itemIndex));
 
   const rawExpiresAt = ctx.getNodeParameter("expiresAt", itemIndex);
   const workflowTimeZone = asText(ctx.getTimezone()) ?? "UTC";
