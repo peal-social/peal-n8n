@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 import type {
   IDataObject,
@@ -69,6 +69,23 @@ export interface PealPaginatedResult {
 
 export const generateOpaqueId = (prefix: string): string =>
   `${prefix}_${randomUUID().replaceAll("-", "")}`;
+
+export const deriveOpaqueId = (
+  prefix: string,
+  commandId: string | undefined,
+  salt: string
+): string => {
+  if (commandId === undefined) {
+    return generateOpaqueId(prefix);
+  }
+
+  const digest = createHash("sha256")
+    .update(`${prefix}:${commandId}:${salt}`)
+    .digest("hex")
+    .slice(0, 32);
+
+  return `${prefix}_${digest}`;
+};
 
 export const resolveCredentialName = (ctx: PealContext): PealCredentialName => {
   try {

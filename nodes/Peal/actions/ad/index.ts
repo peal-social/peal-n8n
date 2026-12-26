@@ -20,8 +20,8 @@ import {
 } from "../../transport/parse.js";
 import type { PealExecutionCache } from "../../transport/peal-api.js";
 import {
+  deriveOpaqueId,
   discoverWorkspaceId,
-  generateOpaqueId,
   pealCommand,
   pealRequest,
   pealView,
@@ -787,9 +787,11 @@ const executeProposeLinkedAdChange = async (
   );
 
   const additionalFields = readAdditionalFields(ctx, itemIndex);
+  const commandId = asText(additionalFields.commandId);
 
   const proposalId =
-    asText(additionalFields.proposalId) ?? generateOpaqueId("prop");
+    asText(additionalFields.proposalId) ??
+    deriveOpaqueId("prop", commandId, "prop");
 
   const input: IDataObject = {
     adAccountId: core.adAccountId,
@@ -809,7 +811,7 @@ const executeProposeLinkedAdChange = async (
   };
 
   return await pealCommand(ctx, "ProposeAdChange", input, {
-    commandId: asText(additionalFields.commandId),
+    commandId,
     consistency: readConsistency(additionalFields.consistency),
     itemIndex,
   });
