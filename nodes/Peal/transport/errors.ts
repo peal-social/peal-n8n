@@ -336,6 +336,47 @@ const parseSpecialDomainTag = (
   return undefined;
 };
 
+const parseTransientDomainTag = (
+  tag: string,
+  body: Record<string, unknown>,
+  httpCode: string | undefined
+): ParsedPealError | undefined => {
+  const detail = asText(body.error);
+
+  if (tag === "RateLimited") {
+    return {
+      description: sanitizeCopy(
+        detail ??
+          "Wait briefly and retry once active concurrent requests settle"
+      ),
+      httpCode: httpCode ?? "429",
+      message: "Peal concurrency limit reached",
+    };
+  }
+
+  if (tag === "ServerBusy") {
+    return {
+      description: sanitizeCopy(
+        detail ?? "Peal is temporarily busy. Try again in a few seconds"
+      ),
+      httpCode: httpCode ?? "503",
+      message: "Peal is temporarily busy",
+    };
+  }
+
+  if (tag === "RequestTimeout") {
+    return {
+      description: sanitizeCopy(
+        detail ?? "The request took too long to arrive. Try again"
+      ),
+      httpCode: httpCode ?? "408",
+      message: "Request timed out before reaching Peal",
+    };
+  }
+
+  return undefined;
+};
+
 const parseDomainTag = (
   body: Record<string, unknown>,
   status: number | undefined
@@ -347,7 +388,10 @@ const parseDomainTag = (
   }
 
   const httpCode = status === undefined ? undefined : String(status);
-  const special = parseSpecialDomainTag(tag, body, httpCode);
+
+  const special =
+    parseSpecialDomainTag(tag, body, httpCode) ??
+    parseTransientDomainTag(tag, body, httpCode);
 
   if (special !== undefined) {
     return special;
