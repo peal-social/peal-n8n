@@ -3,7 +3,7 @@ import { asText, isRecord } from "./parse.js";
 const OFFSET_SUFFIX_PATTERN = /(?:[Zz]|[+-]\d{2}(?::?\d{2})?)$/u;
 
 const FLOATING_DATETIME_PATTERN =
-  /^(?<year>\d{4})-(?<month>\d{2})-(?<day>\d{2})(?:[T ](?<hour>\d{2}):(?<minute>\d{2})(?::(?<second>\d{2})(?:\.(?<ms>\d{1,3}))?)?)?$/u;
+  /^(?<year>\d{4})-(?<month>\d{2})-(?<day>\d{2})(?:[T ](?<hour>\d{2}):(?<minute>\d{2})(?::(?<second>\d{2})(?:\.(?<ms>\d+))?)?)?$/u;
 
 interface WallClockParts {
   day: number;
@@ -86,7 +86,7 @@ const parseWallClockParts = (raw: string): WallClockParts | undefined => {
   const hour = toInt(match.groups.hour ?? "0");
   const minute = toInt(match.groups.minute ?? "0");
   const second = toInt(match.groups.second ?? "0");
-  const ms = toInt((match.groups.ms ?? "0").padEnd(3, "0"));
+  const ms = toInt((match.groups.ms ?? "0").slice(0, 3).padEnd(3, "0"));
 
   if (month < 1 || month > 12 || day < 1 || day > 31) {
     return undefined;
