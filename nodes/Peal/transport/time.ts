@@ -68,7 +68,9 @@ const getTimeZoneOffsetMs = (utcMs: number, timeZone: string): number => {
     map.get("second") ?? 0
   );
 
-  return asUtcMs - utcMs;
+  const truncatedUtcMs = Math.floor(utcMs / 1000) * 1000;
+
+  return asUtcMs - truncatedUtcMs;
 };
 
 const parseWallClockParts = (raw: string): WallClockParts | undefined => {

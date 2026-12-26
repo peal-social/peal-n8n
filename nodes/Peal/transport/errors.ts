@@ -26,6 +26,32 @@ export const sanitizeCopy = (text: string): string => {
   return result;
 };
 
+const FORMATTED_PEAL_ERRORS = new WeakSet<NodeApiError>();
+
+const asBodyRecord = (value: unknown): Record<string, unknown> | undefined => {
+  if (isRecord(value)) {
+    return value;
+  }
+
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+
+    if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
+      try {
+        const parsed: unknown = JSON.parse(trimmed);
+
+        if (isRecord(parsed)) {
+          return parsed;
+        }
+      } catch {
+        return undefined;
+      }
+    }
+  }
+
+  return undefined;
+};
+
 const extractResponseBody = (
   caught: unknown
 ): Record<string, unknown> | undefined => {
@@ -33,23 +59,21 @@ const extractResponseBody = (
     return undefined;
   }
 
-  if (isRecord(caught.response) && isRecord(caught.response.body)) {
-    return caught.response.body;
-  }
+  if (isRecord(caught.response)) {
+    const body =
+      asBodyRecord(caught.response.body) ?? asBodyRecord(caught.response.data);
 
-  if (isRecord(caught.response) && isRecord(caught.response.data)) {
-    return caught.response.data;
+    if (body !== undefined) {
+      return body;
+    }
   }
 
   if (isRecord(caught.cause) && isRecord(caught.cause.response)) {
     const nested = caught.cause.response;
+    const body = asBodyRecord(nested.data) ?? asBodyRecord(nested.body);
 
-    if (isRecord(nested.data)) {
-      return nested.data;
-    }
-
-    if (isRecord(nested.body)) {
-      return nested.body;
+    if (body !== undefined) {
+      return body;
     }
   }
 
@@ -283,30 +307,45 @@ export const toPealApiError = (
   caught: unknown,
   itemIndex?: number
 ): NodeApiError => {
-  if (caught instanceof NodeApiError) {
+  if (caught instanceof NodeApiError && FORMATTED_PEAL_ERRORS.has(caught)) {
     const existingMessage = caught.message;
     const hasItemTag = /\[item \d+\]$/u.test(existingMessage);
 
     const suffix =
       itemIndex === undefined || hasItemTag ? "" : ` [item ${itemIndex}]`;
 
-    return new NodeApiError(node, asJsonObject(caught.cause ?? caught), {
-      description: caught.description ?? undefined,
-      httpCode: caught.httpCode ?? undefined,
-      itemIndex,
-      message: `${existingMessage}${suffix}`,
-    });
+    const wrapped = new NodeApiError(
+      node,
+      asJsonObject(caught.cause ?? caught),
+      {
+        description: caught.description ?? undefined,
+        httpCode: caught.httpCode ?? undefined,
+        itemIndex,
+        message: `${existingMessage}${suffix}`,
+      }
+    );
+
+    FORMATTED_PEAL_ERRORS.add(wrapped);
+
+    return wrapped;
   }
 
   const parsed = parsePealError(caught);
   const suffix = itemIndex === undefined ? "" : ` [item ${itemIndex}]`;
 
-  return new NodeApiError(node, asJsonObject(caught), {
+  const source =
+    caught instanceof NodeApiError ? (caught.cause ?? caught) : caught;
+
+  const formatted = new NodeApiError(node, asJsonObject(source), {
     description: parsed.description,
     httpCode: parsed.httpCode,
     itemIndex,
     message: `${parsed.message}${suffix}`,
   });
+
+  FORMATTED_PEAL_ERRORS.add(formatted);
+
+  return formatted;
 };
 
 export const toPealOperationError = (

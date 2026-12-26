@@ -6,10 +6,12 @@ import type {
 } from "n8n-workflow";
 
 import { toPealOperationError } from "../../transport/errors.js";
+import { formatOutputRecord, readOutputMode } from "../../transport/output.js";
 import {
   asBoolean,
   asDataObject,
   asNumber,
+  asStringArray,
   asText,
   isRecord,
   recordMapToList,
@@ -40,6 +42,123 @@ const AD_NETWORK_OPTIONS: INodePropertyOptions[] = [
   { name: "Meta", value: "meta" },
   { name: "TikTok", value: "tiktok" },
   { name: "X", value: "x" },
+];
+
+const ACCOUNT_METRIC_SIMPLIFIED_FIELDS = [
+  "connectionId",
+  "platform",
+  "snapshotDate",
+  "followersCount",
+  "followersDelta",
+  "impressions",
+  "reach",
+  "views",
+  "websiteClicks",
+];
+
+const ACCOUNT_METRIC_FIELD_OPTIONS: INodePropertyOptions[] = [
+  { name: "Connection ID", value: "connectionId" },
+  { name: "Delta Sequence", value: "deltaSeq" },
+  { name: "Followers Count", value: "followersCount" },
+  { name: "Followers Delta", value: "followersDelta" },
+  { name: "Impressions", value: "impressions" },
+  { name: "Is Finalized", value: "isFinalized" },
+  { name: "Organization ID", value: "organizationId" },
+  { name: "Platform", value: "platform" },
+  { name: "Profile ID", value: "profileId" },
+  { name: "Profile Views", value: "profileViews" },
+  { name: "Reach", value: "reach" },
+  { name: "Scope", value: "scope" },
+  { name: "Snapshot Date", value: "snapshotDate" },
+  { name: "Synced At", value: "syncedAt" },
+  { name: "Views", value: "views" },
+  { name: "Website Clicks", value: "websiteClicks" },
+];
+
+const POST_METRIC_SIMPLIFIED_FIELDS = [
+  "platformPostId",
+  "postId",
+  "platform",
+  "connectionId",
+  "snapshotDate",
+  "impressions",
+  "views",
+  "likes",
+  "comments",
+  "shares",
+];
+
+const POST_METRIC_FIELD_OPTIONS: INodePropertyOptions[] = [
+  { name: "Average Watch Time (Ms)", value: "avgWatchTimeMs" },
+  { name: "Clicks", value: "clicks" },
+  { name: "Comments", value: "comments" },
+  { name: "Completion Rate", value: "completionRate" },
+  { name: "Connection ID", value: "connectionId" },
+  { name: "Delta Sequence", value: "deltaSeq" },
+  { name: "Granularity", value: "granularity" },
+  { name: "Impressions", value: "impressions" },
+  { name: "Is Finalized", value: "isFinalized" },
+  { name: "Likes", value: "likes" },
+  { name: "Organization ID", value: "organizationId" },
+  { name: "Platform", value: "platform" },
+  { name: "Platform Post ID", value: "platformPostId" },
+  { name: "Post ID", value: "postId" },
+  { name: "Profile ID", value: "profileId" },
+  { name: "Quotes", value: "quotes" },
+  { name: "Reach", value: "reach" },
+  { name: "Saves", value: "saves" },
+  { name: "Scope", value: "scope" },
+  { name: "Shares", value: "shares" },
+  { name: "Snapshot Date", value: "snapshotDate" },
+  { name: "Synced At", value: "syncedAt" },
+  { name: "Views", value: "views" },
+  { name: "Watch Time (Ms)", value: "watchTimeMs" },
+];
+
+const AD_METRIC_SIMPLIFIED_FIELDS = [
+  "campaignId",
+  "adAccountId",
+  "network",
+  "day",
+  "currency",
+  "spendMinorUnits",
+  "impressions",
+  "clicks",
+  "conversions",
+  "roas",
+];
+
+const AD_METRIC_FIELD_OPTIONS: INodePropertyOptions[] = [
+  { name: "Ad Account ID", value: "adAccountId" },
+  { name: "Ad ID", value: "adId" },
+  { name: "Ad Set ID", value: "adSetId" },
+  { name: "Attribution Window", value: "attributionWindow" },
+  { name: "Campaign ID", value: "campaignId" },
+  { name: "Clicks", value: "clicks" },
+  { name: "Conversion Action", value: "conversionAction" },
+  {
+    name: "Conversion Value (Minor Units)",
+    value: "conversionValueMinorUnits",
+  },
+  { name: "Conversions", value: "conversions" },
+  { name: "CPC (Minor Units)", value: "cpcMinorUnits" },
+  { name: "CPM (Minor Units)", value: "cpmMinorUnits" },
+  { name: "CTR", value: "ctr" },
+  { name: "Currency", value: "currency" },
+  { name: "Day", value: "day" },
+  { name: "Delta Sequence", value: "deltaSeq" },
+  { name: "Impressions", value: "impressions" },
+  { name: "Is Finalized", value: "isFinalized" },
+  { name: "Linked Post ID", value: "linkedPostId" },
+  { name: "Native Boost Post Reference", value: "nativeBoostPostRef" },
+  { name: "Network", value: "network" },
+  { name: "Organization ID", value: "organizationId" },
+  { name: "Profile ID", value: "profileId" },
+  { name: "Reach", value: "reach" },
+  { name: "ROAS", value: "roas" },
+  { name: "Scope", value: "scope" },
+  { name: "Spend (Minor Units)", value: "spendMinorUnits" },
+  { name: "Synced At", value: "syncedAt" },
 ];
 
 const analyticsOperations: INodeProperties = {
@@ -119,6 +238,69 @@ const analyticsFields: INodeProperties[] = [
     typeOptions: {
       minValue: 1,
     },
+  },
+  {
+    displayName: "Output",
+    name: "outputMode",
+    type: "options",
+    default: "simplified",
+    description: "Choose how many fields to return for each analytics record",
+    displayOptions: {
+      show: {
+        operation: ["getAccountMetrics", "getAdMetrics", "getPostMetrics"],
+        resource: ["analytics"],
+      },
+    },
+    options: [
+      { name: "Raw", value: "raw" },
+      { name: "Selected Fields", value: "selectedFields" },
+      { name: "Simplified", value: "simplified" },
+    ],
+  },
+  {
+    displayName: "Fields",
+    name: "selectedFields",
+    type: "multiOptions",
+    default: [],
+    description: "Fields to include alongside the connection ID",
+    displayOptions: {
+      show: {
+        operation: ["getAccountMetrics"],
+        outputMode: ["selectedFields"],
+        resource: ["analytics"],
+      },
+    },
+    options: ACCOUNT_METRIC_FIELD_OPTIONS,
+  },
+  {
+    displayName: "Fields",
+    name: "selectedFields",
+    type: "multiOptions",
+    default: [],
+    description: "Fields to include alongside the post identifier",
+    displayOptions: {
+      show: {
+        operation: ["getPostMetrics"],
+        outputMode: ["selectedFields"],
+        resource: ["analytics"],
+      },
+    },
+    options: POST_METRIC_FIELD_OPTIONS,
+  },
+  {
+    displayName: "Fields",
+    name: "selectedFields",
+    type: "multiOptions",
+    default: [],
+    description: "Fields to include alongside the campaign ID",
+    displayOptions: {
+      show: {
+        operation: ["getAdMetrics"],
+        outputMode: ["selectedFields"],
+        resource: ["analytics"],
+      },
+    },
+    options: AD_METRIC_FIELD_OPTIONS,
   },
   {
     displayName: "Filters",
@@ -326,6 +508,16 @@ const executeGetOrganicPaginated = async (
   itemIndex: number
 ): Promise<IDataObject[]> => {
   const { limit, returnAll } = readPaginationParams(ctx, itemIndex);
+
+  const outputMode = readOutputMode(
+    ctx.getNodeParameter("outputMode", itemIndex, "simplified")
+  );
+
+  const selectedFields =
+    outputMode === "selectedFields"
+      ? asStringArray(ctx.getNodeParameter("selectedFields", itemIndex, []))
+      : [];
+
   const filters = readFiltersObject(ctx, itemIndex);
   const qs: IDataObject = {};
 
@@ -345,7 +537,23 @@ const executeGetOrganicPaginated = async (
     return [result.backfillPending];
   }
 
-  return result.items;
+  const simplifiedFields =
+    path === "/v1/analytics/accounts"
+      ? ACCOUNT_METRIC_SIMPLIFIED_FIELDS
+      : POST_METRIC_SIMPLIFIED_FIELDS;
+
+  const idField =
+    path === "/v1/analytics/accounts" ? "connectionId" : "platformPostId";
+
+  return result.items.map((item) =>
+    formatOutputRecord(
+      item,
+      outputMode,
+      simplifiedFields,
+      selectedFields,
+      idField
+    )
+  );
 };
 
 const executeGetAdMetrics = async (
@@ -353,6 +561,16 @@ const executeGetAdMetrics = async (
   itemIndex: number
 ): Promise<IDataObject[]> => {
   const { limit, returnAll } = readPaginationParams(ctx, itemIndex);
+
+  const outputMode = readOutputMode(
+    ctx.getNodeParameter("outputMode", itemIndex, "simplified")
+  );
+
+  const selectedFields =
+    outputMode === "selectedFields"
+      ? asStringArray(ctx.getNodeParameter("selectedFields", itemIndex, []))
+      : [];
+
   const filters = readFiltersObject(ctx, itemIndex);
   const qs: IDataObject = {};
 
@@ -368,7 +586,15 @@ const executeGetAdMetrics = async (
     returnAll,
   });
 
-  return result.items;
+  return result.items.map((item) =>
+    formatOutputRecord(
+      item,
+      outputMode,
+      AD_METRIC_SIMPLIFIED_FIELDS,
+      selectedFields,
+      "campaignId"
+    )
+  );
 };
 
 const executeGetDelta = async (
