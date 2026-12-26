@@ -77,7 +77,7 @@ const extractResponseBody = (
     }
   }
 
-  if (isRecord(caught.error)) {
+  if (isRecord(caught.error) || typeof caught.error === "string") {
     return caught;
   }
 
@@ -384,6 +384,26 @@ const parseRestErrorBody = (
   body: Record<string, unknown>,
   status: number | undefined
 ): ParsedPealError | undefined => {
+  const httpCode = status === undefined ? undefined : String(status);
+
+  if (typeof body.error === "string") {
+    const reason = asText(body.reason);
+    const commandName = asText(body.commandName);
+
+    if (body.error === "DomainSyncError" && reason !== undefined) {
+      return {
+        description: sanitizeCopy(reason),
+        httpCode,
+        message:
+          commandName === undefined
+            ? "Peal could not finish applying the change"
+            : `Peal could not finish applying ${commandName}`,
+      };
+    }
+
+    return undefined;
+  }
+
   if (!isRecord(body.error)) {
     return undefined;
   }
@@ -391,7 +411,6 @@ const parseRestErrorBody = (
   const code = asText(body.error.code);
   const rawMessage = asText(body.error.message);
   const rawHint = asText(body.error.hint);
-  const httpCode = status === undefined ? undefined : String(status);
 
   if (code === "HUMAN_SESSION_REQUIRED") {
     return {

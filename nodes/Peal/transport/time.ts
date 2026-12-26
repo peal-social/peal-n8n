@@ -138,18 +138,25 @@ const resolveWallClockInTimeZone = (
   }
 };
 
+const IANA_TIME_ZONE_PATTERN = /^[A-Z][\w+-]*(?:\/[A-Z][\w+-]*)*$/u;
+
 export const isValidTimeZone = (timeZone: string): boolean => {
   const tz = asText(timeZone);
 
-  if (tz === undefined) {
+  if (tz === undefined || !IANA_TIME_ZONE_PATTERN.test(tz)) {
     return false;
   }
 
   try {
-    return (
-      new Intl.DateTimeFormat("en-US", { timeZone: tz }).resolvedOptions()
-        .timeZone.length > 0
-    );
+    const resolved = new Intl.DateTimeFormat("en-US", {
+      timeZone: tz,
+    }).resolvedOptions().timeZone;
+
+    if (resolved.length === 0) {
+      return false;
+    }
+
+    return resolved.toLowerCase() === tz.toLowerCase() ? resolved === tz : true;
   } catch {
     return false;
   }
