@@ -24,12 +24,11 @@ jobs:
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 26.13.1
+          node-version: 24
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
 
-      # oxfmt, oxlint with Ultracite's presets, then n8n's own lint.
       - run: pnpm run check
 
       - run: pnpm run typecheck
@@ -37,3 +36,7 @@ jobs:
       - run: pnpm run test
 
       - run: pnpm run build
+
+      - run: pnpm run scan
+
+      - run: pnpm run smoke

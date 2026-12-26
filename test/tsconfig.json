@@ -2,13 +2,14 @@
   "extends": "../tsconfig.json",
   "compilerOptions": {
     "noEmit": true,
-    "rootDir": "..",
-    "resolveJsonModule": true
+    "resolveJsonModule": true,
+    "rootDir": ".."
   },
   "include": [
     "**/*.ts",
     "../credentials/**/*",
     "../nodes/**/*",
-    "../package.json"
+    "../package.json",
+    "../contract/openapi.json"
   ]
 }

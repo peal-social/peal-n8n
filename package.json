@@ -1,15 +1,18 @@
 {
   "name": "@peal-social/n8n-nodes-peal",
-  "version": "0.2.1",
-  "description": "Schedule and publish social media posts with Peal, and start workflows from Peal's webhooks.",
+  "version": "1.0.0",
+  "description": "Schedule and publish social media posts, upload media, manage profiles and ads Change Sheets, and trigger workflows from Peal webhooks",
   "keywords": [
+    "ai-agent-tool",
     "n8n",
     "n8n-community-node-package",
+    "paid-ads",
     "peal",
     "scheduling",
-    "social media"
+    "social-media",
+    "webhooks"
   ],
-  "homepage": "https://github.com/peal-social/peal-n8n#readme",
+  "homepage": "https://peal.social/docs/developers/n8n",
   "bugs": {
     "url": "https://github.com/peal-social/peal-n8n/issues"
   },
@@ -37,24 +40,28 @@
     "build": "n8n-node build",
     "check": "oxfmt --check && oxlint && n8n-node lint",
     "dev": "n8n-node dev",
-    "fix": "oxfmt && oxlint --fix",
-    "lint": "pnpm run check",
+    "fix": "oxlint --fix && oxfmt",
+    "lint": "n8n-node lint",
+    "lint:fix": "n8n-node lint --fix",
     "prepublishOnly": "n8n-node prerelease",
     "release": "n8n-node release",
+    "scan": "scan-community-package .",
+    "smoke": "node scripts/smoke.mts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc --noEmit -p test"
   },
   "devDependencies": {
-    "@n8n/node-cli": "0.58.6",
+    "@n8n/node-cli": "1.7.4",
+    "@n8n/scan-community-package": "1.9.0",
     "@types/express": "5.0.6",
     "@types/node": "26.6.10",
-    "eslint": "10.15.0",
-    "n8n-workflow": "2.49.4",
+    "eslint": "9.29.0",
+    "n8n-workflow": "2.50.15",
     "oxfmt": "0.80.0",
     "oxlint": "1.95.0",
     "oxlint-tsgolint": "7.0.2008",
-    "release-it": "21.1.3",
-    "typescript": "6.0.3",
+    "release-it": "21.2.0",
+    "typescript": "5.9.3",
     "ultracite": "8.3.1",
     "vitest": "5.1.2"
   },
@@ -62,14 +69,16 @@
     "n8n-workflow": "*"
   },
   "engines": {
-    "node": ">=22.22.2"
+    "node": ">=24.0.0"
   },
   "packageManager": "pnpm@12.23.0",
   "n8n": {
     "n8nNodesApiVersion": 1,
     "strict": true,
     "credentials": [
-      "dist/credentials/PealApi.credentials.js"
+      "dist/credentials/PealApi.credentials.js",
+      "dist/credentials/PealOAuth2Api.credentials.js",
+      "dist/credentials/PealWebhookApi.credentials.js"
     ],
     "nodes": [
       "dist/nodes/Peal/Peal.node.js",
