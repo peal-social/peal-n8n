@@ -166,7 +166,7 @@ The **Peal** action node can be attached directly to an n8n **AI Agent** node as
 
 ## Troubleshooting
 
-- **Credential test fails with 401 or 403:** Confirm the API key is active in Peal **Settings → API Keys**, the **API Base URL** has no `/v1` suffix, and the key includes `workspace:read` (or fill in **Workspace ID** manually for restricted keys).
+- **Credential test fails with 401 or 403:** Confirm the API key is active in Peal **Settings → API Keys** and the **API Base URL** has no `/v1` suffix. The built-in credential test calls `GET /v1/usage` and requires the `workspace:read` scope; for restricted keys without `workspace:read` (such as an `ads:read`-only key), enter **Workspace ID** manually, save despite the `403` test warning, and verify by running a node.
 - **OAuth returns `invalid_scope`:** Apps created in Peal **Settings → OAuth** only allow `workspace:read` and `workspace:write`. Leave **Use Custom Scopes** off unless your OAuth client was explicitly registered with additional scopes.
 - **Peal Trigger returns `401` on webhook deliveries:** Make sure you pasted the full `whsec_...` signing secret from Peal **Settings → Webhooks**, check that your server clock is accurate (or adjust **Timestamp Tolerance (Seconds)** in **Options**), and confirm no reverse proxy modifies the raw JSON body before it reaches n8n.
 - **Post Metrics returns `backfillPending: true`:** Peal accepted the request with HTTP `202` and is syncing historical metrics in the background. Wait briefly and run the node again.
